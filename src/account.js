@@ -138,12 +138,15 @@ export const logIn = async () => {
   const {url, publishableKey} = await api('/api/supabase-config')
   account.db = createClient(url, publishableKey)
 
+  // A saved session can outlive its user (e.g. deleted in the dashboard), so ask the server
   const {data: {session}} = await account.db.auth.getSession()
+  const user = session && (await account.db.auth.getUser()).data.user
   let welcome
-  if (session) {
-    await loadProfile(session.user)
+  if (user) {
+    await loadProfile(user)
     welcome = `Welcome back, ${account.profile.username}`
   } else {
+    if (session) await account.db.auth.signOut({scope: 'local'})  // forget the stale session
     welcome = await showEntryScreen()
   }
   toast(welcome)

@@ -218,6 +218,7 @@ export const sharedObjectsComponent = {
       button.setAttribute('aria-pressed', button.dataset.view === view)
     }
     this.objects.forEach(entry => this.show(entry))
+    this.el.emit('view-changed', {view})
   },
 }
 

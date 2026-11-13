@@ -15,6 +15,8 @@ Phone (A-Frame + 8th Wall)              src/
                                           object-menu.js     info panel, publish / delete
                                           publish-sheet.js   a proposal's label and reason
                                           feedback.js        reactions and comments
+                                          notifications.js   the bell for comments on yours
+                                          activity-feed.js   common-layer events
 Python backend (holds API keys)         server/
   1. LLM router → {source, query,         llm_router.py Claude Haiku (optional, see below)
                    height_m, label}
@@ -66,6 +68,13 @@ site frame), and every phone at the site sees changes live.
   delete your own comments, and proposers can delete any comment on their proposal. Reactions
   and comments arrive live while the panel is open. Unpublishing hides the feedback;
   publishing again brings it back.
+- When someone comments on your proposal, the **bell** (top right, under your name) shows an
+  unread count, including comments from while you were away, and a toast pops up if you're in
+  the app. Opening the list marks them read; tapping one opens that proposal's panel.
+- The **activity feed** (top left, in the Common and Both views) shows the latest common-layer
+  events: "maria proposed a bench", "you updated the bench" (label or reason edited), "alex
+  commented on the bench", "maria removed the bench" (unpublished or deleted). Private work and
+  gumball moves never appear. Tap it for the last 20, then tap an event to open its proposal.
 - **Mine / Common / Both** (bottom left) chooses which objects to show.
 
 Row-level security in the database lets only owners change or delete objects.
@@ -74,8 +83,8 @@ Row-level security in the database lets only owners change or delete objects.
 
 1. In the Supabase dashboard's SQL Editor, run each file in `supabase/` once, in order:
    `schema.sql` (objects table, security rules, live updates, the public `models` bucket),
-   `accounts.sql` (profiles), `proposals.sql` (label, reason and publish time), then
-   `feedback.sql` (reactions and comments).
+   `accounts.sql` (profiles), `proposals.sql` (label, reason and publish time),
+   `feedback.sql` (reactions and comments), `notifications.sql`, then `activity.sql`.
 2. In Authentication → Sign In / Providers, enable **Allow anonymous sign-ins**, and under
    Email turn **off** "Confirm email" (usernames sign in with made-up addresses).
 3. Put the project settings in `secrets/Supabase Settings.txt` (see below).

@@ -268,6 +268,113 @@
   color: white;
 }
 
+/* Activity feed: top left, under the prompt. Collapsed it shows the last 3 events, older ones
+   fainter; expanded it scrolls through the last 20. */
+#activityFeed:not([hidden]) {
+  pointer-events: auto;
+  position: absolute;
+  top: calc(3vh + 52px);
+  left: 4vw;
+  max-width: min(60vw, 360px);
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.45);
+  text-align: left;
+  text-shadow: none;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+#activityFeed ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#activityFeed li {
+  overflow-wrap: anywhere;
+}
+
+#activityFeed:not(.expanded) li:nth-last-child(3) {
+  opacity: 0.45;
+}
+
+#activityFeed:not(.expanded) li:nth-last-child(2) {
+  opacity: 0.7;
+}
+
+#activityFeed.expanded {
+  background: rgba(20, 20, 20, 0.9);
+}
+
+#activityFeed.expanded ol {
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+#activityFeed.expanded li {
+  padding: 6px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  font-size: 15px;
+}
+
+#activityFeed.expanded li span {
+  opacity: 0.7;
+}
+
+/* Below the account button */
+#bellButton:not([hidden]) {
+  pointer-events: auto;
+  position: absolute;
+  top: calc(3vh + 92px);
+  right: 4vw;
+  font-size: 18px;
+  padding: 4px 10px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+#bellCount {
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #ff3b30;
+  color: white;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+#notificationList {
+  max-height: 40vh;
+  overflow-y: auto;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+#notificationList li {
+  padding: 8px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+#notificationList li.unread p {
+  font-weight: bold;
+}
+
+#notificationList p {
+  margin: 0 0 2px;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+#notificationList span {
+  opacity: 0.7;
+}
+
 #toast {
   position: absolute;
   top: calc(3vh + 56px);

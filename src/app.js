@@ -13,6 +13,8 @@ import {sharedObjectsComponent} from './shared-objects'
 import {feedbackComponent} from './feedback'
 import {objectMenuComponent} from './object-menu'
 import {publishSheetComponent} from './publish-sheet'
+import {notificationsComponent} from './notifications'
+import {activityFeedComponent} from './activity-feed'
 import {siteAnchorComponent} from './site-anchor'
 import {siteDebugComponent} from './site-debug'
 import {SITE} from './config/site'
@@ -26,6 +28,8 @@ AFRAME.registerComponent('shared-objects', sharedObjectsComponent)
 AFRAME.registerComponent('feedback', feedbackComponent)
 AFRAME.registerComponent('object-menu', objectMenuComponent)
 AFRAME.registerComponent('publish-sheet', publishSheetComponent)
+AFRAME.registerComponent('notifications', notificationsComponent)
+AFRAME.registerComponent('activity-feed', activityFeedComponent)
 AFRAME.registerComponent('site-anchor', siteAnchorComponent)
 AFRAME.registerComponent('site-debug', siteDebugComponent)
 
