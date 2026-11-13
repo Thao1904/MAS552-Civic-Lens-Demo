@@ -29,9 +29,10 @@ class ResolveRequest(BaseModel):
 @app.post("/api/resolve")
 async def resolve(request: ResolveRequest) -> dict:
     """Turn a description into a placeable model: how to stand it upright, its target height,
-    its credit line, and either its GLB URL (library) or a job id to poll (generation)."""
+    a short label, its credit line, and either its GLB URL (library) or a job id to poll
+    (generation)."""
     route = await llm_router.route(request.prompt)
-    placement = {"query": route.query, "heightM": route.height_m}
+    placement = {"query": route.query, "heightM": route.height_m, "label": route.label[:40]}  # objects.label allows 40 characters
 
     if route.source == "generate":
         return {

@@ -11,9 +11,11 @@ import {promptUiComponent} from './prompt-ui'
 import {gumballComponent} from './gumball'
 import {sharedObjectsComponent} from './shared-objects'
 import {objectMenuComponent} from './object-menu'
+import {publishSheetComponent} from './publish-sheet'
 import {siteAnchorComponent} from './site-anchor'
 import {siteDebugComponent} from './site-debug'
 import {SITE} from './config/site'
+import {logIn} from './account'
 import softmindTarget from '../image-targets/softmind.json'
 
 AFRAME.registerComponent('tap-place', tapPlaceComponent)
@@ -21,6 +23,7 @@ AFRAME.registerComponent('prompt-ui', promptUiComponent)
 AFRAME.registerComponent('gumball', gumballComponent)
 AFRAME.registerComponent('shared-objects', sharedObjectsComponent)
 AFRAME.registerComponent('object-menu', objectMenuComponent)
+AFRAME.registerComponent('publish-sheet', publishSheetComponent)
 AFRAME.registerComponent('site-anchor', siteAnchorComponent)
 AFRAME.registerComponent('site-debug', siteDebugComponent)
 
@@ -33,3 +36,18 @@ if (SITE.scansTarget) {
   }
   window.XR8 ? onxrloaded() : window.addEventListener('xrloaded', onxrloaded)
 }
+
+// Sign in first (entry screen or saved session), then start the AR scene. The bundle runs before
+// the page body is parsed, so wait for it.
+const start = async () => {
+  try {
+    await logIn()
+  } catch (err) {
+    document.getElementById('entryScreen').hidden = false
+    document.getElementById('entryMessage').textContent = `Could not sign in: ${err.message}`
+    return
+  }
+  const template = document.getElementById('sceneTemplate')
+  document.body.appendChild(template.content.cloneNode(true))
+}
+document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start) : start()

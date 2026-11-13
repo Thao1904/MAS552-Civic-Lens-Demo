@@ -3,13 +3,12 @@
 // under #siteFrame. upsert() and remove() are the only code paths that create, change or delete
 // those entities; placing, dragging and the object menu write rows and then call them.
 //
-// Layers: a new object is private (only its owner sees it). Publishing sets layer = 'common', so
-// everyone at the site sees it, and the owner's later edits go live. Only the owner can move,
-// publish or delete an object; row-level security enforces this as well.
+// Layers: a new object is private (only its owner sees it). Publishing sets layer = 'common' with
+// a label and an optional reason (publish-sheet.js), so everyone at the site sees it as a
+// proposal, and the owner's later edits go live. Only the owner can move, publish or delete an
+// object; row-level security enforces this as well.
 
-import {createClient} from '@supabase/supabase-js'
-
-import {api} from './api'
+import {account} from './account'
 import {SITE} from './config/site'
 
 const SAVE_INTERVAL_MS = 150  // while dragging, other phones see the move at most this often
@@ -30,10 +29,12 @@ export const sharedObjectsComponent = {
     this.view = 'both'
     this.lastSave = 0
     this.saves = Promise.resolve()  // updates run one at a time, so the last position wins
+    // The scene starts only after sign-in (app.js), so the client and user are ready
+    this.db = account.db
+    this.userId = account.userId
 
-    this.ready = this.connect()
     this.el.addEventListener('site-locked', () => {
-      this.ready.then(() => this.load()).catch((err) => {
+      this.load().catch((err) => {
         this.status.textContent = `Shared space unavailable: ${err.message}`
       })
     }, {once: true})
@@ -42,21 +43,6 @@ export const sharedObjectsComponent = {
     this.viewToggle.addEventListener('click', ({target}) => {
       if (target.dataset.view) this.setView(target.dataset.view)
     })
-  },
-
-  // Connects with the settings from the backend and signs in anonymously. The session is kept
-  // in the browser, so a phone keeps its user id (and its objects) across visits.
-  async connect() {
-    const {url, publishableKey} = await api('/api/supabase-config')
-    this.db = createClient(url, publishableKey)
-    const {data: {session}} = await this.db.auth.getSession()
-    if (session) {
-      this.userId = session.user.id
-      return
-    }
-    const {data, error} = await this.db.auth.signInAnonymously()
-    if (error) throw error
-    this.userId = data.user.id
   },
 
   // Loads this site's objects (row-level security returns common ones plus this user's private
@@ -86,12 +72,12 @@ export const sharedObjectsComponent = {
   },
 
   // Saves a new private object at a position in site meters, then shows it
-  async create(position, {modelUrl, upright, height, prompt, attribution}) {
-    await this.ready
+  async create(position, {modelUrl, upright, height, prompt, label, attribution}) {
     const {data, error} = await this.db.from('objects').insert({
       site_id: SITE.siteId,
       layer: 'private',
       prompt,
+      label: label || null,
       model_url: modelUrl,
       attribution,
       upright: [upright.x, upright.y, upright.z],
@@ -119,22 +105,27 @@ export const sharedObjectsComponent = {
     })
   },
 
+  // Updates a row after any earlier writes; resolves with the saved row, or null if it failed
   write(id, fields) {
     this.saves = this.saves.then(async () => {
-      const {error} = await this.db.from('objects').update(fields).eq('id', id)
-      if (error) this.status.textContent = `Could not save: ${error.message}`
+      const {data, error} = await this.db.from('objects').update(fields).eq('id', id).select().single()
+      if (!error) return data
+      this.status.textContent = `Could not save: ${error.message}`
+      return null
     })
     return this.saves
   },
 
-  // Publishes ('common') or unpublishes ('private') one of this user's objects
-  async setLayer(entry, layer) {
-    await this.write(entry.row.id, {layer})
-    if (layer === 'private') {
-      this.channel.send({type: 'broadcast', event: 'unpublished', payload: {id: entry.row.id}})
+  // Changes one of this user's objects: publishing or unpublishing (layer), or its label and
+  // reason. Resolves with whether it was saved.
+  async edit(entry, fields) {
+    const row = await this.write(entry.row.id, fields)
+    if (!row) return false
+    if (fields.layer === 'private') {
+      this.channel.send({type: 'broadcast', event: 'unpublished', payload: {id: row.id}})
     }
-    entry.row = {...entry.row, layer}
-    this.show(entry)
+    this.upsert(row)
+    return true
   },
 
   // Deletes one of this user's objects, for everyone
@@ -151,7 +142,10 @@ export const sharedObjectsComponent = {
   upsert(row) {
     const known = this.objects.get(row.id)
     if (known) {
+      // Let an open info panel show a new label, reason or layer (not every drag)
+      const described = ['layer', 'label', 'reason'].some(key => known.row[key] !== row[key])
       known.row = row
+      if (described) this.el.emit('object-described', {entry: known})
       // Leave an object this phone is dragging under the finger, not where an older save put it
       const {gumball} = this.el.components
       if (!(gumball.drag && gumball.target === known.el)) setTransform(known.el, row)
@@ -183,10 +177,9 @@ export const sharedObjectsComponent = {
         dur: 800,
       })
 
-      // Tapping your own object selects it for the gumball; anyone else's shows its info
+      // Tapping your own object selects it for the gumball (the menu is a long press/right-click)
       el.addEventListener('click', () => {
         if (this.isMine(entry.row)) this.el.components.gumball.select(el)
-        else this.el.components['object-menu'].open(entry)
       })
     })
     el.addEventListener('model-error', () => {

@@ -12,10 +12,11 @@ Phone (A-Frame + 8th Wall)              src/
                                           tap-place.js  places the brush at real-world height
                                           gumball.js    moves / rotates a tapped object
                                           shared-objects.js  saves and syncs placed objects
-                                          object-menu.js     publish / unpublish / delete
+                                          object-menu.js     info panel, publish / delete
+                                          publish-sheet.js   a proposal's label and reason
 Python backend (holds API keys)         server/
   1. LLM router → {source, query,         llm_router.py Claude Haiku (optional, see below)
-                   height_m}
+                   height_m, label}
   2a. library  → Poly Pizza → GLB URL     polypizza.py  generic objects, ~2 s
   2b. generate → Tripo job → poll         tripo.py      distinctive designs, ~1 min, costs
       GET /api/jobs/{id} → GLB URL                      credits
@@ -32,27 +33,44 @@ The router sends common objects ("a bench", "street lamp") to the library and sp
 ("an organic wooden pavilion", "a bench shaped like a wave") to generation. Generated models are
 copied to the Supabase Storage bucket `models`, because Tripo's download links expire.
 
+### Accounts
+
+The app opens with an entry screen before the camera starts: type a **username** (no password,
+a prototype decision: anyone who types a name acts as that user) or **continue as a guest** with
+a random name such as `Guest-Heron-42`. Usernames are 3–24 letters, numbers, `_` or `-`, and
+`Alex` and `alex` are the same user. A new name asks for confirmation, to catch typos. The
+session is kept in the browser, so a returning phone skips the screen; typing the same username
+on another device brings up the same objects.
+
+The name button (top right) opens the account sheet: guests can **keep their objects** under a
+username (same user, so everything stays theirs), and anyone can **log out** (guests are warned
+that they lose their objects). Behind the scenes each username is its own Supabase user, with an
+email and password derived from the name (`src/account.js`).
+
 ### Shared objects and layers
 
 Every placed object is a row in the Supabase table `objects` (positions in meters in the shared
 site frame), and every phone at the site sees changes live.
 
 - New objects are **private**: only you see them, slightly see-through.
-- **Long-press** (or **right-click** on desktop) one of your objects for its menu: **Publish**
-  makes it **common**, so everyone sees it and watches your gumball edits live; **Unpublish**
-  makes it private again; **Delete** removes it for everyone.
-- Other people's common objects can't be moved; tapping one shows its prompt and who placed it.
+- **Long-press** (or **right-click** on desktop) an object for its menu. **Publish** asks for a
+  short label (prefilled by the router, e.g. "bench") and, optionally, why you propose it, then
+  makes it **common**: everyone sees it as a proposal and watches your gumball edits live.
+  **Edit** changes the label and reason, **Unpublish** makes it private again, and **Delete**
+  removes it for everyone.
+- Long-pressing someone else's proposal shows its info: "Proposed: bench", who proposed it and
+  when, and their reason. Other people's objects can't be moved.
 - **Mine / Common / Both** (bottom left) chooses which objects to show.
 
-Each browser signs in anonymously and keeps its user id, so clearing the site's data makes its
-earlier objects someone else's. Row-level security in the database lets only owners change or
-delete objects.
+Row-level security in the database lets only owners change or delete objects.
 
 #### Supabase setup (once)
 
-1. In the Supabase dashboard, run `supabase/schema.sql` in the SQL Editor. It creates the table,
-   its security rules, live updates, and the public `models` bucket.
-2. Enable Authentication → Sign In / Providers → **Allow anonymous sign-ins**.
+1. In the Supabase dashboard's SQL Editor, run each file in `supabase/` once, in order:
+   `schema.sql` (objects table, security rules, live updates, the public `models` bucket),
+   `accounts.sql` (profiles), then `proposals.sql` (label, reason and publish time).
+2. In Authentication → Sign In / Providers, enable **Allow anonymous sign-ins**, and under
+   Email turn **off** "Confirm email" (usernames sign in with made-up addresses).
 3. Put the project settings in `secrets/Supabase Settings.txt` (see below).
 
 The front end gets the project URL and the publishable key from the backend

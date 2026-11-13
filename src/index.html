@@ -19,7 +19,22 @@
 <!-- Copyright (c) 2022 8th Wall, Inc. -->
 <!-- body.html is optional; elements will be added to your html body after app.js is loaded. -->
 
+<!-- Entry screen (account.js): shown before the AR scene starts, unless a session is saved -->
+<div id="entryScreen" hidden>
+  <h1>Civic Lens</h1>
+  <form id="entryForm">
+    <input id="entryUsername" type="text" placeholder="Username" maxlength="24"
+      autocomplete="username" autocapitalize="none" spellcheck="false" required>
+    <button type="submit">Enter</button>
+  </form>
+  <button id="guestButton" type="button">Continue as guest</button>
+  <p id="entryMessage"></p>
+</div>
+
 <div class="over">
+  <span id="toast"></span>
+  <!-- Opens the account sheet; shows the username once signed in -->
+  <button id="accountButton" type="button" hidden></button>
   <!-- Shown once the site is anchored -->
   <form id="promptForm" hidden>
     <input id="promptInput" type="text" placeholder="Describe an object, e.g. a park bench"
@@ -36,21 +51,57 @@
     <button type="button" data-view="common" aria-pressed="false">Common</button>
     <button type="button" data-view="both" aria-pressed="true">Both</button>
   </div>
-  <!-- Object menu (object-menu.js): info line and buttons, filled when it opens -->
-  <div id="objectMenu" hidden><p></p><div></div></div>
+  <!-- Object menu and info panel (object-menu.js): title, byline, reason and buttons, filled
+       when it opens -->
+  <div id="objectMenu" class="sheet" hidden>
+    <h2></h2>
+    <p></p>
+    <blockquote hidden></blockquote>
+    <div></div>
+  </div>
+  <!-- Publish sheet (publish-sheet.js): a proposal's label and reason -->
+  <form id="publishSheet" class="sheet" hidden>
+    <p></p>
+    <label for="publishLabel">What is it?</label>
+    <input id="publishLabel" type="text" maxlength="40" autocomplete="off" required>
+    <label for="publishReason">Why are you proposing this? (optional)</label>
+    <textarea id="publishReason" maxlength="280" rows="3"
+      placeholder="e.g. There is no shade here."></textarea>
+    <div>
+      <button type="submit"></button>
+      <button id="cancelPublish" type="button">Cancel</button>
+    </div>
+  </form>
+  <!-- Account sheet (account.js) -->
+  <div id="accountSheet" class="sheet" hidden>
+    <p></p>
+    <form id="claimForm" hidden>
+      <input id="claimUsername" type="text" placeholder="Username" maxlength="24"
+        autocomplete="off" autocapitalize="none" spellcheck="false" required>
+      <button type="submit">Keep my objects</button>
+    </form>
+    <div>
+      <button id="logOut" type="button">Log out</button>
+      <button id="closeAccount" type="button">Close</button>
+    </div>
+  </div>
 </div>
 
 <!-- prompt-ui picks the model from a text prompt, tap-place places it where the ground is tapped,
      and gumball moves or rotates a placed object after it is tapped. shared-objects syncs placed
-     objects through Supabase and object-menu shows their long-press menu. site-anchor locks the
+     objects through Supabase, object-menu shows their long-press menu and info, and
+     publish-sheet asks for a label and reason when publishing. site-anchor locks the
      shared site frame to the SoftMind logo; site-debug shows its debug view with ?debug=1.
-     site-anchor comes after the components that listen for its site-locked event. -->
+     site-anchor comes after the components that listen for its site-locked event.
+     The scene is added from this template once the user is signed in (app.js). -->
+<template id="sceneTemplate">
 <a-scene
   tap-place
   prompt-ui
   gumball
   shared-objects
   object-menu
+  publish-sheet
   site-anchor
   site-debug
   landing-page
@@ -116,6 +167,7 @@
     </a-entity>
   </a-entity>
 </a-scene>
+</template>
 
 </body>
 

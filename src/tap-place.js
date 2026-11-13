@@ -1,7 +1,8 @@
 // Places a new object with the current "brush" model wherever the ground is tapped. While an
 // object is selected, tapping the ground deselects it instead. Placement waits until the shared
 // site is anchored; the object is saved and shown by the shared-objects component.
-// The brush (model URL, upright rotation, real-world height, prompt, credit) is set by prompt-ui.
+// The brush (model URL, upright rotation, real-world height, prompt, label, credit) is set by
+// prompt-ui.
 
 export const tapPlaceComponent = {
   schema: {
@@ -9,6 +10,7 @@ export const tapPlaceComponent = {
     upright: {type: 'vec3'},  // rotation in degrees that stands the model upright
     height: {default: 1},     // target height of the placed model, in meters
     prompt: {default: ''},
+    label: {default: ''},     // short name shown to others once published, e.g. "bench"
     attribution: {default: ''},
   },
 

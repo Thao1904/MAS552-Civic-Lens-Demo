@@ -24,13 +24,16 @@ generator (one to two minutes, costs credits). Given a user's description, retur
 - height_m: the object's overall real-world height in meters, from the ground to its highest
   point, e.g. 0.85 for a park bench with a backrest, 4 for a pavilion. Use an explicit size
   when given ("a 10 m tower"), and scale for size words ("a small oak tree" is about 3 m, not
-  the 15 m of a mature oak)."""
+  the 15 m of a mature oak).
+- label: what others will call the object when it is shared, a short lowercase noun phrase
+  (1-3 words), e.g. "bench", "oak tree", "wooden pavilion"."""
 
 
 class Route(BaseModel):
     source: Literal["library", "generate"] = Field(description="Where the model comes from")
     query: str = Field(description="Library search term, or the description for the generator")
     height_m: float = Field(gt=0, description="Overall real-world height in meters")
+    label: str = Field(description="Short noun phrase naming the object")
 
 
 _api_key = read_key("Anthropic API Key.txt")
@@ -38,8 +41,8 @@ _client = anthropic.AsyncAnthropic(api_key=_api_key) if _api_key else None
 
 
 def _fallback(prompt: str) -> Route:
-    """Search the library for the raw prompt at a 1 m height."""
-    return Route(source="library", query=prompt, height_m=1.0)
+    """Search the library for the raw prompt at a 1 m height, labeled with the prompt."""
+    return Route(source="library", query=prompt, height_m=1.0, label=prompt[:40])
 
 
 async def route(prompt: str) -> Route:

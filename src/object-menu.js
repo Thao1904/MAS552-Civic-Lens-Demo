@@ -1,6 +1,10 @@
-// Menu for a placed object, opened by a long press (phones) or a right-click (desktop), and by
-// tapping someone else's object. Owners can publish, unpublish or delete their objects; anyone
-// else's shared object only shows who placed it and its prompt.
+// Info panel and menu for a placed object, opened by a long press on touch screens or a
+// right-click with a mouse; a plain tap or click never opens it. A published object shows as a
+// proposal: its label, who proposed it and when, and their reason. Owners can also publish
+// (through the publish sheet), edit, unpublish or delete their objects.
+
+import {usernameOf} from './account'
+import {timeAgo} from './time-ago'
 
 const LONG_PRESS_MS = 500
 const MOVE_TOLERANCE_PX = 10  // a press that moves further is a drag, not a long press
@@ -8,45 +12,57 @@ const MOVE_TOLERANCE_PX = 10  // a press that moves further is a drag, not a lon
 export const objectMenuComponent = {
   init() {
     this.menu = document.getElementById('objectMenu')
-    this.info = this.menu.querySelector('p')
+    this.title = this.menu.querySelector('h2')
+    this.byline = this.menu.querySelector('p')
+    this.reason = this.menu.querySelector('blockquote')
     this.actions = this.menu.querySelector('div')
-    this.entry = null    // the object the menu is open for
-    this.pointer = null  // where the current press started
+    this.entry = null  // the object the menu is open for
+    this.press = null  // where the current touch started
     this.timer = null
 
-    window.addEventListener('pointerdown', ({clientX, clientY}) => {
-      this.pointer = {x: clientX, y: clientY}
+    // Long press: only real touches start one (8th Wall also fakes touch events for the mouse,
+    // which is why this doesn't use the cursor's events). Any lift or move cancels it.
+    window.addEventListener('pointerdown', ({pointerType, target, clientX, clientY}) => {
+      if (pointerType !== 'touch' || target !== this.el.canvas) return
+      this.press = {x: clientX, y: clientY}
+      this.timer = setTimeout(() => this.openUnderCursor(), LONG_PRESS_MS)
     }, true)
     window.addEventListener('pointermove', ({clientX, clientY}) => {
-      if (this.timer && Math.hypot(clientX - this.pointer.x, clientY - this.pointer.y) > MOVE_TOLERANCE_PX) {
+      if (this.timer && Math.hypot(clientX - this.press.x, clientY - this.press.y) > MOVE_TOLERANCE_PX) {
         this.cancelPress()
       }
     }, true)
-    window.addEventListener('pointerup', () => this.cancelPress(), true)
+    for (const type of ['pointerup', 'pointercancel']) {
+      window.addEventListener(type, () => this.cancelPress(), true)
+    }
 
-    // The cursor emits mousedown on the entity under a press; it bubbles up to the scene. A press
-    // on a gumball handle never gets here, because the gumball claims it first.
-    this.el.addEventListener('mousedown', ({target}) => {
-      const entry = this.objectFor(target)
-      if (entry) this.timer = setTimeout(() => this.open(entry), LONG_PRESS_MS)
-    })
-
-    // Right-click on desktop (and the browser's own long-press menu on Android): show ours
+    // Right-click (and Android's own long-press menu, which also lands here): show ours instead
     window.addEventListener('contextmenu', (event) => {
       if (event.target !== this.el.canvas) return
       event.preventDefault()
-      const entry = this.objectFor(document.getElementById('camera').components.cursor.intersectedEl)
-      if (entry) this.open(entry)
+      this.openUnderCursor()
     })
 
     this.el.addEventListener('object-removed', ({detail}) => {
       if (detail.entry === this.entry) this.close()
+    })
+    // The owner published, unpublished or edited it (on this phone or another): redraw
+    this.el.addEventListener('object-described', ({detail}) => {
+      if (detail.entry === this.entry) this.open(detail.entry)
     })
   },
 
   objectFor(el) {
     const id = el && el.dataset.objectId
     return id && this.el.components['shared-objects'].objects.get(id)
+  },
+
+  // Opens the menu for the object under the pointer, unless the press is dragging a gumball handle
+  openUnderCursor() {
+    this.timer = null
+    if (this.el.components.gumball.drag) return
+    const entry = this.objectFor(document.getElementById('camera').components.cursor.intersectedEl)
+    if (entry) this.open(entry)
   },
 
   cancelPress() {
@@ -60,17 +76,36 @@ export const objectMenuComponent = {
     const objects = this.el.components['shared-objects']
     const {row} = entry
     const mine = objects.isMine(row)
+    const common = row.layer === 'common'
+    const name = row.label || row.prompt
 
-    const owner = mine ? 'Yours' : `Placed by guest ${row.owner_id.slice(0, 4)}`
-    const layer = row.layer === 'common' ? 'shared with everyone' : 'private, only you see it'
-    this.info.textContent = `"${row.prompt}" · ${owner}${mine ? ` · ${layer}` : ''}`
+    // All user text goes in with textContent, never as HTML
+    if (common) {
+      this.title.textContent = `Proposed: ${name}`
+      const when = timeAgo(row.published_at || row.created_at)
+      this.byline.textContent = mine ? `by you · ${when}` : when
+      if (!mine) {
+        usernameOf(row.owner_id).then((username) => {
+          if (this.entry === entry) this.byline.textContent = `by ${username} · ${when}`
+        })
+      }
+    } else {
+      this.title.textContent = name
+      this.byline.textContent = 'Private · only you see it'
+    }
+    this.reason.textContent = common && row.reason ? `“${row.reason}”` : ''
+    this.reason.hidden = !this.reason.textContent
 
     const buttons = []
     if (mine) {
-      buttons.push(row.layer === 'private'
-        ? ['Publish', () => objects.setLayer(entry, 'common')]
-        : ['Unpublish', () => objects.setLayer(entry, 'private')])
-      const question = row.layer === 'common' ? `Delete "${row.prompt}" for everyone?` : `Delete "${row.prompt}"?`
+      const sheet = this.el.components['publish-sheet']
+      if (common) {
+        buttons.push(['Edit', () => sheet.open(entry)])
+        buttons.push(['Unpublish', () => objects.edit(entry, {layer: 'private'})])
+      } else {
+        buttons.push(['Publish', () => sheet.open(entry)])
+      }
+      const question = common ? `Delete "${name}" for everyone?` : `Delete "${name}"?`
       buttons.push(['Delete', () => { if (window.confirm(question)) objects.destroy(entry) }])
     }
     buttons.push(['Close', () => {}])

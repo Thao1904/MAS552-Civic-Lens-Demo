@@ -55,6 +55,7 @@ export const promptUiComponent = {
         upright: {x, y, z},
         height: body.heightM,
         prompt,
+        label: body.label,
         attribution: body.attribution,
       })
       this.status.textContent = `${body.title} ready. Tap the ground to place it.`
