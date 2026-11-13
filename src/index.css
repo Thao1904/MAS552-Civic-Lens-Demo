@@ -146,6 +146,55 @@
   overflow-wrap: anywhere;
 }
 
+/* Reactions and comments in the info panel */
+#reactionBar button {
+  padding: 8px 14px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+#reactionBar button[aria-pressed='true'] {
+  background: #5ac8fa;
+}
+
+#reactionSummary {
+  font-size: 14px;
+  opacity: 0.8;
+}
+
+#commentList {
+  max-height: 30vh;
+  overflow-y: auto;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+#commentList li {
+  padding: 8px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  font-size: 14px;
+}
+
+#commentList span {
+  opacity: 0.7;
+}
+
+#commentList p {
+  margin: 4px 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+#commentList button {
+  padding: 0;
+  background: none;
+  font-size: 14px;
+  font-weight: normal;
+  text-decoration: underline;
+  opacity: 0.8;
+}
+
 #publishSheet label {
   display: block;
   margin-bottom: 6px;

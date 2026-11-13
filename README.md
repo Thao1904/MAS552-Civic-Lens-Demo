@@ -14,6 +14,7 @@ Phone (A-Frame + 8th Wall)              src/
                                           shared-objects.js  saves and syncs placed objects
                                           object-menu.js     info panel, publish / delete
                                           publish-sheet.js   a proposal's label and reason
+                                          feedback.js        reactions and comments
 Python backend (holds API keys)         server/
   1. LLM router → {source, query,         llm_router.py Claude Haiku (optional, see below)
                    height_m, label}
@@ -60,6 +61,11 @@ site frame), and every phone at the site sees changes live.
   removes it for everyone.
 - Long-pressing someone else's proposal shows its info: "Proposed: bench", who proposed it and
   when, and their reason. Other people's objects can't be moved.
+- The info panel also takes **feedback**: one reaction per person (👍 Like, 👎 Dislike, ❤️ Love,
+  🤔 Question; tap yours again to remove it) and comments (at most one every 5 seconds). You can
+  delete your own comments, and proposers can delete any comment on their proposal. Reactions
+  and comments arrive live while the panel is open. Unpublishing hides the feedback;
+  publishing again brings it back.
 - **Mine / Common / Both** (bottom left) chooses which objects to show.
 
 Row-level security in the database lets only owners change or delete objects.
@@ -68,7 +74,8 @@ Row-level security in the database lets only owners change or delete objects.
 
 1. In the Supabase dashboard's SQL Editor, run each file in `supabase/` once, in order:
    `schema.sql` (objects table, security rules, live updates, the public `models` bucket),
-   `accounts.sql` (profiles), then `proposals.sql` (label, reason and publish time).
+   `accounts.sql` (profiles), `proposals.sql` (label, reason and publish time), then
+   `feedback.sql` (reactions and comments).
 2. In Authentication → Sign In / Providers, enable **Allow anonymous sign-ins**, and under
    Email turn **off** "Confirm email" (usernames sign in with made-up addresses).
 3. Put the project settings in `secrets/Supabase Settings.txt` (see below).

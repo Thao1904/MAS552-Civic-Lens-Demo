@@ -10,6 +10,7 @@ import {tapPlaceComponent} from './tap-place'
 import {promptUiComponent} from './prompt-ui'
 import {gumballComponent} from './gumball'
 import {sharedObjectsComponent} from './shared-objects'
+import {feedbackComponent} from './feedback'
 import {objectMenuComponent} from './object-menu'
 import {publishSheetComponent} from './publish-sheet'
 import {siteAnchorComponent} from './site-anchor'
@@ -22,6 +23,7 @@ AFRAME.registerComponent('tap-place', tapPlaceComponent)
 AFRAME.registerComponent('prompt-ui', promptUiComponent)
 AFRAME.registerComponent('gumball', gumballComponent)
 AFRAME.registerComponent('shared-objects', sharedObjectsComponent)
+AFRAME.registerComponent('feedback', feedbackComponent)
 AFRAME.registerComponent('object-menu', objectMenuComponent)
 AFRAME.registerComponent('publish-sheet', publishSheetComponent)
 AFRAME.registerComponent('site-anchor', siteAnchorComponent)

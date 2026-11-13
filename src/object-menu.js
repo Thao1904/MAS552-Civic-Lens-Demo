@@ -1,7 +1,8 @@
 // Info panel and menu for a placed object, opened by a long press on touch screens or a
 // right-click with a mouse; a plain tap or click never opens it. A published object shows as a
-// proposal: its label, who proposed it and when, and their reason. Owners can also publish
-// (through the publish sheet), edit, unpublish or delete their objects.
+// proposal: its label, who proposed it and when, their reason, and its reactions and comments
+// (feedback.js). Owners can also publish (through the publish sheet), edit, unpublish or delete
+// their objects.
 
 import {usernameOf} from './account'
 import {timeAgo} from './time-ago'
@@ -13,9 +14,9 @@ export const objectMenuComponent = {
   init() {
     this.menu = document.getElementById('objectMenu')
     this.title = this.menu.querySelector('h2')
-    this.byline = this.menu.querySelector('p')
-    this.reason = this.menu.querySelector('blockquote')
-    this.actions = this.menu.querySelector('div')
+    this.byline = this.menu.querySelector(':scope > p')
+    this.reason = this.menu.querySelector(':scope > blockquote')
+    this.actions = this.menu.querySelector(':scope > div')
     this.entry = null  // the object the menu is open for
     this.press = null  // where the current touch started
     this.timer = null
@@ -101,7 +102,13 @@ export const objectMenuComponent = {
       const sheet = this.el.components['publish-sheet']
       if (common) {
         buttons.push(['Edit', () => sheet.open(entry)])
-        buttons.push(['Unpublish', () => objects.edit(entry, {layer: 'private'})])
+        buttons.push(['Unpublish', () => {
+          const comments = this.el.components.feedback.comments.size
+          const hidden = comments ? `it and its ${comments} comment${comments === 1 ? '' : 's'}` : 'it'
+          if (window.confirm(`Unpublish "${name}"? Others will no longer see ${hidden}.`)) {
+            objects.edit(entry, {layer: 'private'})
+          }
+        }])
       } else {
         buttons.push(['Publish', () => sheet.open(entry)])
       }
@@ -114,17 +121,20 @@ export const objectMenuComponent = {
       const button = document.createElement('button')
       button.type = 'button'
       button.textContent = label
+      // Act before closing, so confirmations still see the open panel's feedback
       button.addEventListener('click', () => {
-        this.close()
         action()
+        this.close()
       })
       return button
     }))
+    this.el.components.feedback.show(entry)
     this.menu.hidden = false
   },
 
   close() {
     this.menu.hidden = true
     this.entry = null
+    this.el.components.feedback.hide()
   },
 }
