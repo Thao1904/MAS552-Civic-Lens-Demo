@@ -322,6 +322,102 @@
   opacity: 0.7;
 }
 
+/* Above the view toggle */
+#proposalsButton:not([hidden]) {
+  pointer-events: auto;
+  position: absolute;
+  left: 4vw;
+  bottom: calc(6vh + 44px);
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: white;
+}
+
+#proposalsSheet select {
+  font: inherit;
+  font-size: 16px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 999px;
+}
+
+#proposalList {
+  max-height: 45vh;
+  overflow-y: auto;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+#proposalList li {
+  padding: 10px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  cursor: pointer;
+}
+
+#proposalList li.hidden strong {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+
+#proposalList span {
+  display: block;
+  font-size: 14px;
+  opacity: 0.8;
+}
+
+#proposalList div {
+  justify-content: flex-start;
+  margin: 8px 0 0;
+}
+
+#proposalList button {
+  padding: 6px 12px;
+  font-size: 14px;
+}
+
+#proposalList button[aria-pressed='true'],
+#focusBar button[aria-pressed='true'] {
+  background: #ff9500;
+}
+
+/* Solo and compare controls, above the status line */
+#focusBar:not([hidden]) {
+  pointer-events: auto;
+  position: absolute;
+  left: 50%;
+  bottom: calc(12vh + 48px);
+  transform: translate(-50%, 0);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  max-width: 92vw;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.7);
+  text-shadow: none;
+}
+
+#focusBar span {
+  padding: 0 8px;
+}
+
+#focusBar button {
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  color: white;
+  white-space: nowrap;
+}
+
 /* Below the account button */
 #bellButton:not([hidden]) {
   pointer-events: auto;

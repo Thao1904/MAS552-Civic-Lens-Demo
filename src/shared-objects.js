@@ -7,6 +7,10 @@
 // a label and an optional reason (publish-sheet.js), so everyone at the site sees it as a
 // proposal, and the owner's later edits go live. Only the owner can move, publish or delete an
 // object; row-level security enforces this as well.
+//
+// What this phone shows: the Mine / Common / Both view, minus proposals the user hid (saved in
+// hidden_objects, so it follows their account), unless the proposals list is showing only some
+// objects (solo or compare, not saved).
 
 import {account} from './account'
 import {SITE} from './config/site'
@@ -27,6 +31,8 @@ export const sharedObjectsComponent = {
     this.status = document.getElementById('status')
     this.objects = new Map()        // row id → {row, el, loaded}
     this.view = 'both'
+    this.hiddenIds = new Set()  // proposals this user hid
+    this.only = null            // ids shown while soloing or comparing, else null
     this.lastSave = 0
     this.saves = Promise.resolve()  // updates run one at a time, so the last position wins
     // The scene starts only after sign-in (app.js), so the client and user are ready
@@ -61,9 +67,14 @@ export const sharedObjectsComponent = {
       .on('broadcast', {event: 'unpublished'}, ({payload}) => this.remove(payload.id))
       .subscribe()
 
-    const {data, error} = await this.db.from('objects').select().eq('site_id', SITE.siteId)
-    if (error) throw error
-    data.forEach(row => this.upsert(row))
+    const [objects, hidden] = await Promise.all([
+      this.db.from('objects').select().eq('site_id', SITE.siteId),
+      this.db.from('hidden_objects').select('object_id'),
+    ])
+    if (objects.error) throw objects.error
+    if (hidden.error) throw hidden.error
+    hidden.data.forEach(({object_id: id}) => this.hiddenIds.add(id))
+    objects.data.forEach(row => this.upsert(row))
     this.viewToggle.hidden = false
   },
 
@@ -128,6 +139,28 @@ export const sharedObjectsComponent = {
     return true
   },
 
+  // Hides a proposal for this user only, or shows it again; saved to their account
+  async setHidden(id, hide) {
+    const {db} = this
+    const change = hidden => (hidden ? this.hiddenIds.add(id) : this.hiddenIds.delete(id))
+    change(hide)  // show it right away; undone below if saving fails
+    this.showAll()
+    const {error} = hide
+      ? await db.from('hidden_objects').insert({object_id: id})
+      : await db.from('hidden_objects').delete().eq('object_id', id).eq('user_id', this.userId)
+    if (error) {
+      change(!hide)
+      this.showAll()
+      this.status.textContent = `Could not ${hide ? 'hide' : 'show'} it: ${error.message}`
+    }
+  },
+
+  // Shows only these object ids (solo or compare), or everything again when passed null
+  setOnly(ids) {
+    this.only = ids && new Set(ids)
+    this.showAll()
+  },
+
   // Deletes one of this user's objects, for everyone
   async destroy(entry) {
     const {error} = await this.db.from('objects').delete().eq('id', entry.row.id)
@@ -187,6 +220,7 @@ export const sharedObjectsComponent = {
     })
 
     this.frame.appendChild(el)
+    this.el.emit('object-added', {entry})
   },
 
   remove(id) {
@@ -202,7 +236,9 @@ export const sharedObjectsComponent = {
   // Applies the current view and the private look to a loaded object
   show({row, el, loaded}) {
     if (!loaded) return
-    const visible = VIEWS[this.view](row, this.isMine(row))
+    const visible = this.only
+      ? this.only.has(row.id)
+      : VIEWS[this.view](row, this.isMine(row)) && !this.hiddenIds.has(row.id)
     el.object3D.visible = visible
     // The camera's raycaster only targets .cantap, so hidden objects can't be tapped
     el.classList.toggle('cantap', visible)
@@ -217,8 +253,12 @@ export const sharedObjectsComponent = {
     for (const button of this.viewToggle.children) {
       button.setAttribute('aria-pressed', button.dataset.view === view)
     }
-    this.objects.forEach(entry => this.show(entry))
+    this.showAll()
     this.el.emit('view-changed', {view})
+  },
+
+  showAll() {
+    this.objects.forEach(entry => this.show(entry))
   },
 }
 

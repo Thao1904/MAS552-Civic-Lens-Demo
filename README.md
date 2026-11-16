@@ -17,6 +17,8 @@ Phone (A-Frame + 8th Wall)              src/
                                           feedback.js        reactions and comments
                                           notifications.js   the bell for comments on yours
                                           activity-feed.js   common-layer events
+                                          proposals-list.js  hide / solo / compare
+                                          highlight.js       ring around an object
 Python backend (holds API keys)         server/
   1. LLM router → {source, query,         llm_router.py Claude Haiku (optional, see below)
                    height_m, label}
@@ -34,7 +36,9 @@ rotate it. Tap the ground to deselect; the next ground tap places a new object.
 
 The router sends common objects ("a bench", "street lamp") to the library and specific designs
 ("an organic wooden pavilion", "a bench shaped like a wave") to generation. Generated models are
-copied to the Supabase Storage bucket `models`, because Tripo's download links expire.
+copied to the Supabase Storage bucket `models`, because Tripo's download links expire. When the
+library has no model light enough for phones, or its search fails, the object is generated
+instead (slower, and it costs Tripo credits).
 
 ### Accounts
 
@@ -75,6 +79,12 @@ site frame), and every phone at the site sees changes live.
   events: "maria proposed a bench", "you updated the bench" (label or reason edited), "alex
   commented on the bench", "maria removed the bench" (unpublished or deleted). Private work and
   gumball moves never appear. Tap it for the last 20, then tap an event to open its proposal.
+- **Proposals** (bottom left) lists every published object with its reactions and comment
+  count, sorted by newest, most liked or most discussed, and filtered to everyone's, yours or
+  others'. Tapping a row rings its object in AR. **Hide** hides a proposal for you only (saved
+  to your account, and it stays hidden if it is unpublished and published again); **Solo**
+  shows only that one; **Compare** two of them to flip between them with the A/B bar. **Show
+  all** ends solo and compare. The info panel rings its object too.
 - **Mine / Common / Both** (bottom left) chooses which objects to show.
 
 Row-level security in the database lets only owners change or delete objects.
@@ -84,7 +94,8 @@ Row-level security in the database lets only owners change or delete objects.
 1. In the Supabase dashboard's SQL Editor, run each file in `supabase/` once, in order:
    `schema.sql` (objects table, security rules, live updates, the public `models` bucket),
    `accounts.sql` (profiles), `proposals.sql` (label, reason and publish time),
-   `feedback.sql` (reactions and comments), `notifications.sql`, then `activity.sql`.
+   `feedback.sql` (reactions and comments), `notifications.sql`, `activity.sql`, then
+   `hidden.sql` (personal hiding).
 2. In Authentication → Sign In / Providers, enable **Allow anonymous sign-ins**, and under
    Email turn **off** "Confirm email" (usernames sign in with made-up addresses).
 3. Put the project settings in `secrets/Supabase Settings.txt` (see below).

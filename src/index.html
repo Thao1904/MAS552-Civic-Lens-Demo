@@ -49,6 +49,27 @@
   <span id="credit"></span>
   <!-- Shown once the site is anchored: re-averages the logo's pose on the next sightings -->
   <button id="resyncButton" type="button" hidden>Resync</button>
+  <!-- Proposals list (proposals-list.js): hide, solo or compare published objects -->
+  <button id="proposalsButton" type="button" hidden>Proposals</button>
+  <div id="proposalsSheet" class="sheet" hidden>
+    <h2>Proposals</h2>
+    <p>
+      <select id="proposalSort" aria-label="Sort">
+        <option value="newest">Newest</option>
+        <option value="liked">Most liked</option>
+        <option value="discussed">Most discussed</option>
+      </select>
+      <select id="proposalFilter" aria-label="Filter">
+        <option value="everyone">Everyone</option>
+        <option value="mine">Mine</option>
+        <option value="others">Others</option>
+      </select>
+    </p>
+    <ol id="proposalList"></ol>
+    <div><button id="closeProposals" type="button">Close</button></div>
+  </div>
+  <!-- While soloing or comparing: the A/B switch and Show all -->
+  <div id="focusBar" hidden></div>
   <!-- Which layer to show; appears once the shared objects have loaded -->
   <div id="viewToggle" hidden>
     <button type="button" data-view="mine" aria-pressed="false">Mine</button>
@@ -112,7 +133,8 @@
      objects through Supabase, object-menu shows their long-press menu and info, feedback adds
      reactions and comments to it, and publish-sheet asks for a label and reason when
      publishing. notifications runs the bell for comments on your proposals, and
-     activity-feed shows what happens in the common layer. site-anchor locks the
+     activity-feed shows what happens in the common layer. proposals-list hides, solos or
+     compares proposals, and highlight rings the object being looked at. site-anchor locks the
      shared site frame to the SoftMind logo; site-debug shows its debug view with ?debug=1.
      site-anchor comes after the components that listen for its site-locked event.
      The scene is added from this template once the user is signed in (app.js). -->
@@ -127,6 +149,8 @@
   publish-sheet
   notifications
   activity-feed
+  proposals-list
+  highlight
   site-anchor
   site-debug
   landing-page

@@ -7,8 +7,9 @@ export const API_BASE = ''
 // Calls the backend and returns its JSON body, throwing the server's error message on failure
 export const api = async (path, options) => {
   const res = await fetch(`${API_BASE}${path}`, options)
-  // A non-JSON body means the backend is down or unreachable
-  const body = await res.json().catch(() => ({detail: 'Could not reach the server'}))
+  // A non-JSON body means the backend is down or unreachable (the dev server's proxy answers
+  // 502/504), or crashed (500); the status tells which
+  const body = await res.json().catch(() => ({detail: `Could not reach the server (HTTP ${res.status})`}))
   if (!res.ok) throw new Error(body.detail)
   return body
 }

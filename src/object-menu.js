@@ -129,6 +129,7 @@ export const objectMenuComponent = {
       return button
     }))
     this.el.components.feedback.show(entry)
+    this.el.components.highlight.show(entry)
     this.menu.hidden = false
   },
 
@@ -136,5 +137,6 @@ export const objectMenuComponent = {
     this.menu.hidden = true
     this.entry = null
     this.el.components.feedback.hide()
+    this.el.components.highlight.clear()
   },
 }
