@@ -1,8 +1,8 @@
 // Proposals list: every published object at the site, with its reactions and comment count.
 // From here a user can hide a proposal for themselves (saved), show only one (solo), or flip
 // between two (compare); solo and compare are temporary and end with "Show all" on the focus
-// bar. Tapping a row rings its object in AR; "Info" opens its panel. Hidden proposals can't be
-// tapped in AR, so this list is also where they come back.
+// bar. Tapping a row flies you to its object and rings it; "Info" also opens its panel. Hidden
+// proposals can't be tapped in the scene, so this list is also where they come back.
 
 import {account, usernameOf} from './account'
 
@@ -22,7 +22,7 @@ export const proposalsListComponent = {
     this.sort = document.getElementById('proposalSort')
     this.filter = document.getElementById('proposalFilter')
     this.bar = document.getElementById('focusBar')
-    this.objects = null  // the shared-objects component, once the site is anchored
+    this.objects = null  // the shared-objects component, once the city has loaded
     this.proposals = []  // the rows shown: {entry, reactions: {kind: n}, likes, comments}
     this.compareFirst = null  // the first proposal picked for comparing
     this.focus = null         // {ids, shown}: what solo or compare is showing
@@ -31,12 +31,12 @@ export const proposalsListComponent = {
     document.getElementById('closeProposals').addEventListener('click', () => this.close())
     for (const select of [this.sort, this.filter]) {
       select.addEventListener('change', () => this.render())
-      // 8th Wall's desktop controls listen for arrow keys on window
+      // city-nav walks on arrow keys on window
       for (const type of ['keydown', 'keyup']) select.addEventListener(type, event => event.stopPropagation())
     }
 
-    // The button appears once the site is anchored, which is when objects load
-    this.el.addEventListener('site-locked', () => {
+    // The button appears once the city has loaded, which is when objects load
+    this.el.addEventListener('city-ready', () => {
       this.objects = this.el.components['shared-objects']
       this.button.hidden = false
     }, {once: true})
@@ -124,13 +124,17 @@ export const proposalsListComponent = {
           this.compareFirst === row.id),
         this.makeButton('Info', () => {
           this.close()
+          this.el.components['city-nav'].flyTo(entry)
           this.el.components['object-menu'].open(entry)
         }),
       )
       item.append(actions)
-      // Tapping the row itself rings the object in AR
+      // Tapping the row itself flies to the object and rings it
       item.addEventListener('click', ({target}) => {
-        if (target.tagName !== 'BUTTON') this.el.components.highlight.show(entry)
+        if (target.tagName === 'BUTTON') return
+        this.close()
+        this.el.components['city-nav'].flyTo(entry)
+        this.el.components.highlight.show(entry)
       })
       return item
     }))
@@ -163,12 +167,15 @@ export const proposalsListComponent = {
     this.startFocus([this.compareFirst, id])
   },
 
-  // Solo (one id) or compare (two): shows the first and puts the controls on the focus bar
+  // Solo (one id) or compare (two): shows the first and puts the controls on the focus bar.
+  // Flies to the first one; flipping between A and B keeps the view still, so they compare from
+  // the same spot.
   startFocus(ids) {
     this.close()
     this.compareFirst = null
     this.focus = {ids, shown: ids[0]}
     this.showFocused()
+    this.el.components['city-nav'].flyTo(this.objects.objects.get(ids[0]))
   },
 
   showFocused() {

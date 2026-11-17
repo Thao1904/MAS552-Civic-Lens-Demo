@@ -1,11 +1,8 @@
-// Copyright (c) 2022 8th Wall, Inc.
-//
-// app.js is the main entry point for your 8th Wall app. Code here will execute after head.html
-// is loaded, and before body.html is loaded.
+// app.js is the main entry point. It registers the A-Frame components before the scene in
+// index.html starts, signs the user in, then adds the scene.
 
 import './index.css'
 
-// Register custom A-Frame components in app.js before the scene in body.html has loaded.
 import {tapPlaceComponent} from './tap-place'
 import {promptUiComponent} from './prompt-ui'
 import {gumballComponent} from './gumball'
@@ -17,11 +14,9 @@ import {notificationsComponent} from './notifications'
 import {activityFeedComponent} from './activity-feed'
 import {proposalsListComponent} from './proposals-list'
 import {highlightComponent} from './highlight'
-import {siteAnchorComponent} from './site-anchor'
-import {siteDebugComponent} from './site-debug'
-import {SITE} from './config/site'
+import {cityNavComponent} from './city/city-nav'
+import {sitePlanComponent} from './city/site-plan'
 import {logIn} from './account'
-import softmindTarget from '../image-targets/softmind.json'
 
 AFRAME.registerComponent('tap-place', tapPlaceComponent)
 AFRAME.registerComponent('prompt-ui', promptUiComponent)
@@ -34,20 +29,10 @@ AFRAME.registerComponent('notifications', notificationsComponent)
 AFRAME.registerComponent('activity-feed', activityFeedComponent)
 AFRAME.registerComponent('proposals-list', proposalsListComponent)
 AFRAME.registerComponent('highlight', highlightComponent)
-AFRAME.registerComponent('site-anchor', siteAnchorComponent)
-AFRAME.registerComponent('site-debug', siteDebugComponent)
+AFRAME.registerComponent('city-nav', cityNavComponent)
+AFRAME.registerComponent('site-plan', sitePlanComponent)
 
-// Register the SoftMind logo as an image target once the engine has loaded. World tracking stays
-// on alongside it. Phones and tablets only: with an image target registered, 8th Wall replaces
-// the desktop 3D view with a "continue on your phone" page.
-if (SITE.scansTarget) {
-  const onxrloaded = () => {
-    XR8.XrController.configure({imageTargetData: [softmindTarget]})
-  }
-  window.XR8 ? onxrloaded() : window.addEventListener('xrloaded', onxrloaded)
-}
-
-// Sign in first (entry screen or saved session), then start the AR scene. The bundle runs before
+// Sign in first (entry screen or saved session), then start the scene. The bundle runs before
 // the page body is parsed, so wait for it.
 const start = async () => {
   try {

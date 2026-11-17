@@ -69,7 +69,7 @@ export const gumballComponent = {
     this.frameScale = new THREE.Vector3()
 
     // Listen in the capture phase on window, so a press on a handle is claimed before A-Frame's
-    // cursor (which would count it as a tap) and 8th Wall's desktop camera controls see it
+    // cursor (which would count it as a tap) and city-nav (which would look around) see it
     window.addEventListener('pointerdown', this.onPointerDown.bind(this), true)
     window.addEventListener('pointermove', this.onPointerMove.bind(this), true)
     window.addEventListener('pointerup', this.onPointerUp.bind(this), true)
@@ -158,6 +158,9 @@ export const gumballComponent = {
       if (handle === 'x') offset.z = 0
       if (handle === 'z') offset.x = 0
       object.position.copy(position).add(offset)
+      // In the 3D city the ground isn't flat: keep the object standing on it
+      const nav = this.el.components['city-nav']
+      if (nav && nav.city) object.position.y = nav.city.groundY(object.position.x, object.position.z)
     }
     this.el.components['shared-objects'].save(this.target, false)
   },

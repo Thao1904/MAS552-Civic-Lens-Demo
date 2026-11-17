@@ -1,4 +1,4 @@
-/* Overlay above the AR canvas. It ignores pointer events so taps reach the scene,
+/* Overlay above the 3D canvas. It ignores pointer events so taps reach the scene,
    except on the prompt form. */
 .over {
   z-index: 10;
@@ -70,22 +70,7 @@
   opacity: 0.8;
 }
 
-/* No display rule here, so the hidden attribute keeps working */
-#resyncButton {
-  pointer-events: auto;
-  position: absolute;
-  right: 4vw;
-  bottom: 6vh;
-  font: inherit;
-  font-size: 16px;
-  padding: 8px 16px;
-  border: none;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.55);
-  color: white;
-}
-
-/* No long-press callout or text selection on the AR view; object-menu.js has its own menu */
+/* No long-press callout or text selection on the 3D view; object-menu.js has its own menu */
 .a-canvas {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
@@ -95,7 +80,7 @@
 #viewToggle:not([hidden]) {
   pointer-events: auto;
   position: absolute;
-  left: 4vw;
+  right: 4vw;  /* the joystick has the bottom left */
   bottom: 6vh;
   display: flex;
   border-radius: 999px;
@@ -326,7 +311,7 @@
 #proposalsButton:not([hidden]) {
   pointer-events: auto;
   position: absolute;
-  left: 4vw;
+  right: 4vw;
   bottom: calc(6vh + 44px);
   font: inherit;
   font-size: 14px;
@@ -489,7 +474,7 @@
   opacity: 1;
 }
 
-/* Full screen, before the AR scene starts */
+/* Full screen, before the scene starts */
 #entryScreen:not([hidden]) {
   position: fixed;
   inset: 0;
@@ -526,17 +511,120 @@
   color: #ffb4a8;
 }
 
-/* Debug readout from site-debug.js (?debug=1) */
-#siteHud {
-  z-index: 11;
-  pointer-events: none;
+/* ---------- Moving around the city (city/city-nav.js, city/site-plan.js) ---------- */
+
+/* Dragging on the canvas looks around; keep the browser from scrolling or zooming the page */
+.a-canvas {
+  touch-action: none;
+  cursor: grab;
+}
+
+.a-canvas:active {
+  cursor: grabbing;
+}
+
+#cityLoading:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: #1b2a33;
+  font-size: 18px;
+}
+
+#cityLoading progress {
+  width: min(70vw, 320px);
+}
+
+/* Joystick: bottom left, under the left thumb */
+#joystick:not([hidden]) {
+  pointer-events: auto;
+  touch-action: none;
   position: absolute;
-  top: 12vh;
   left: 4vw;
-  margin: 0;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.6);
+  bottom: calc(6vh + env(safe-area-inset-bottom));
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.3);
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#joystick div {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  pointer-events: none;
+}
+
+/* Small site plan, top right under the bell; tap to open the whole plan */
+#miniMap:not([hidden]) {
+  pointer-events: auto;
+  position: absolute;
+  top: calc(3vh + 136px);
+  right: 4vw;
+  width: 112px;
+  height: 112px;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+}
+
+#birdButton:not([hidden]) {
+  pointer-events: auto;
+  position: absolute;
+  top: calc(3vh + 258px);
+  right: 4vw;
+  width: 116px;
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 0;
+  border: none;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
   color: white;
-  font: 12px/1.4 monospace;
+}
+
+/* The whole site plan, full screen */
+#sitePlanSheet:not([hidden]) {
+  pointer-events: auto;
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: calc(12px + env(safe-area-inset-top)) 4vw calc(16px + env(safe-area-inset-bottom));
+  background: rgba(20, 20, 20, 0.92);
+  text-shadow: none;
+}
+
+#sitePlanSheet p {
+  margin: 0;
+}
+
+#sitePlanCanvas {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  cursor: crosshair;
+}
+
+#closeSitePlan {
+  font: inherit;
+  font-size: 16px;
+  padding: 10px 28px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  color: white;
 }

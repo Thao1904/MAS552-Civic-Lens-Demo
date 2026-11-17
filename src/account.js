@@ -206,7 +206,7 @@ const initAccountSheet = () => {
   button.addEventListener('click', () => { sheet.hidden = false })
   document.getElementById('closeAccount').addEventListener('click', () => { sheet.hidden = true })
   document.getElementById('logOut').addEventListener('click', logOut)
-  // 8th Wall's desktop controls listen for WASD on window; keep typing from moving the camera
+  // city-nav walks on WASD/arrow keys on window; keep typing from moving the camera
   for (const type of ['keydown', 'keyup']) {
     claimInput.addEventListener(type, event => event.stopPropagation())
   }

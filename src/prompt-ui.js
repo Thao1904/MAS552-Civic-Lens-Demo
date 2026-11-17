@@ -16,8 +16,8 @@ export const promptUiComponent = {
     this.status = document.getElementById('status')
     this.credit = document.getElementById('credit')
 
-    // 8th Wall's desktop controls listen for WASD/arrow keys on window. Keep typing in the
-    // text box from moving the camera.
+    // city-nav walks on WASD/arrow keys on window. Keep typing in the text box from moving the
+    // camera.
     for (const type of ['keydown', 'keyup']) {
       this.input.addEventListener(type, event => event.stopPropagation())
     }
@@ -27,12 +27,11 @@ export const promptUiComponent = {
       this.resolve(this.input.value.trim())
     })
 
-    // The form starts hidden behind "Point your camera at the SoftMind logo" (index.html)
-    this.el.addEventListener('site-locked', () => {
-      if (!form.hidden) return  // a resync, not the first lock
+    // The form starts hidden while the city loads
+    this.el.addEventListener('city-ready', () => {
       form.hidden = false
       this.status.textContent = 'Describe an object, then tap the ground to place it'
-    })
+    }, {once: true})
   },
 
   async resolve(prompt) {

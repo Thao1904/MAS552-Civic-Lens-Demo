@@ -13,7 +13,7 @@ export const publishSheetComponent = {
     this.submit = this.sheet.querySelector('button[type=submit]')
     this.entry = null  // the object the sheet is open for
 
-    // 8th Wall's desktop controls listen for WASD on window; keep typing from moving the camera
+    // city-nav walks on WASD/arrow keys on window; keep typing from moving the camera
     for (const field of [this.label, this.reason]) {
       for (const type of ['keydown', 'keyup']) field.addEventListener(type, event => event.stopPropagation())
     }

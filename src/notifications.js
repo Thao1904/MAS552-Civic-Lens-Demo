@@ -1,10 +1,13 @@
 // Notifications for proposers (supabase/notifications.sql): the bell (top right) counts unread
 // ones, including those from while the user was away, and a toast announces new ones live.
-// Opening the list marks them read; tapping one opens that proposal's info panel.
+// Opening the list marks them read; tapping one flies to that proposal and opens its info panel.
+// Only comments on proposals at this site count (the AR demo, on the demo1.0 branch, used
+// another site in the same database).
 
 import {account, usernameOf} from './account'
 import {timeAgo} from './time-ago'
 import {toast} from './toast'
+import {SITE} from './config/site'
 
 const LIST_SIZE = 20
 
@@ -33,8 +36,10 @@ export const notificationsComponent = {
       }, ({new: row}) => this.receive(row))
       .subscribe()
 
+    // The inner join drops notifications whose object is at another site
     const {data, error} = await db.from('notifications')
-      .select('*, objects(label, prompt)')
+      .select('*, objects!inner(label, prompt, site_id)')
+      .eq('objects.site_id', SITE.siteId)
       .order('created_at', {ascending: false})
       .limit(LIST_SIZE)
     if (error) throw error
@@ -45,6 +50,9 @@ export const notificationsComponent = {
 
   async receive(row) {
     if (this.items.some(item => item.id === row.id)) return
+    // Live rows don't say which site their object is at
+    const {data} = await account.db.from('objects').select('site_id').eq('id', row.object_id).maybeSingle()
+    if (!data || data.site_id !== SITE.siteId) return
     this.items = [row, ...this.items].slice(0, LIST_SIZE)
     this.render()
     toast(await this.describe(row))
@@ -109,9 +117,9 @@ export const notificationsComponent = {
   },
 
   openProposal(objectId) {
-    // Objects load once the site is anchored
-    if (!this.el.components['site-anchor'].anchored) {
-      toast('Scan the SoftMind logo first')
+    // Objects load once the city has loaded
+    if (!this.el.components['city-nav'].ready) {
+      toast('Kendall Square is still loading')
       return
     }
     const entry = this.el.components['shared-objects'].objects.get(objectId)
@@ -120,6 +128,7 @@ export const notificationsComponent = {
       return
     }
     this.sheet.hidden = true
+    this.el.components['city-nav'].flyTo(entry)
     this.el.components['object-menu'].open(entry)
   },
 }

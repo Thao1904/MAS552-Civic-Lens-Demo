@@ -38,7 +38,7 @@ export const feedbackComponent = {
       return [kind, button]
     }))
 
-    // 8th Wall's desktop controls listen for WASD on window; keep typing from moving the camera
+    // city-nav walks on WASD/arrow keys on window; keep typing from moving the camera
     for (const type of ['keydown', 'keyup']) this.input.addEventListener(type, event => event.stopPropagation())
     this.form.addEventListener('submit', (event) => {
       event.preventDefault()

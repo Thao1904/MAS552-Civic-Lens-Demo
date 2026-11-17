@@ -21,8 +21,8 @@ export const objectMenuComponent = {
     this.press = null  // where the current touch started
     this.timer = null
 
-    // Long press: only real touches start one (8th Wall also fakes touch events for the mouse,
-    // which is why this doesn't use the cursor's events). Any lift or move cancels it.
+    // Long press: only real touches start one (the mouse uses right-click; the cursor's events
+    // don't say which it was). Any lift or move cancels it.
     window.addEventListener('pointerdown', ({pointerType, target, clientX, clientY}) => {
       if (pointerType !== 'touch' || target !== this.el.canvas) return
       this.press = {x: clientX, y: clientY}

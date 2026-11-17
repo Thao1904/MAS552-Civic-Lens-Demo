@@ -1,0 +1,552 @@
+// Moving around the 3D city: walking at eye height, and a bird's-eye view.
+//
+// Walking
+//   phone/tablet  joystick (bottom left): up/down walks, left/right turns; drag anywhere else to
+//                 look around
+//   laptop        W/S or ↑/↓ walk, A/D step sideways, ←/→ turn, Shift runs, drag to look
+//   Buildings (walk map, see city-data.js) stop you, and so does the site boundary.
+// Bird's-eye (button under the site plan, or B)
+//   One finger or the mouse drags the map, two fingers pinch to zoom and twist to turn, the
+//   mouse wheel zooms, the joystick or keys pan. "Walk here" drops you back at street level in
+//   the middle of the view.
+// Flying: the site plan (goTo) and proposals picked in the list, the bell or the activity feed
+//   (flyTo) glide you there, arcing over the buildings on long hops.
+//
+// A press that moves more than a few pixels, lasts long, or uses two fingers is a drag, not a
+// tap: wasDrag tells tap-place and shared-objects to ignore the click A-Frame's cursor sends
+// when it ends.
+
+import {loadCity, BUILDING, OUTSIDE} from './city-data'
+import {tuneCityTextures} from './city-textures'
+import {toast} from '../toast'
+
+const EYE_HEIGHT_M = 1.8
+const BODY_RADIUS_M = 0.3
+const WALK_SPEED = 3        // m/s (keys, or the joystick pushed all the way)
+const RUN_SPEED = 8         // m/s with Shift
+const TURN_SPEED = 1.6      // rad/s (←/→, or the joystick pushed sideways)
+const LOOK_PER_PX = 0.005   // rad per pixel dragged
+const PITCH_LIMIT = 1.35    // rad, up and down
+const JOYSTICK_DEAD_ZONE = 0.15
+
+const BIRD_PITCH = -0.95         // rad: looking down about 55°
+const BIRD_START_DISTANCE = 220  // m from the camera to the point in the middle of the view
+const BIRD_MIN_DISTANCE = 30
+const BIRD_MAX_DISTANCE = 1100
+const BIRD_PAN_SPEED = 0.6       // fraction of the view distance per second (keys, joystick)
+
+const TRANSITION_MS = 900
+// Long glides at street level (site plan, flying to a proposal) arc up over the buildings
+const HOP_MIN_DISTANCE = 30     // m: shorter glides stay low
+const HOP_MS_PER_M = 2.5
+const HOP_MAX_MS = 2600
+const HOP_HEIGHT_PER_M = 0.3
+const HOP_MAX_HEIGHT = 150      // m
+
+// Flying to a proposal: where to stand, and how to frame it
+const FLY_VIEW_FACTOR = 2       // distance as a multiple of the object's size (+ 2 m)
+const FLY_MIN_DISTANCE = 6      // m
+const FLY_MAX_DISTANCE = 30     // m
+const FLY_LOOK_LOWER = 0.15     // look this fraction of the view lower, so the object sits high
+const FLY_BIRD_DISTANCE = 60    // m: bird's-eye zoom on a proposal
+
+const TAP_TOLERANCE_PX = 8
+const TAP_MAX_MS = 450
+const EDGE_TOAST_MS = 3000
+
+const FOG = {walk: {near: 300, far: 1100}, bird: {near: 900, far: 2600}}
+
+const isTyping = target => target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)
+const ease = t => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2)
+
+// A pin that shows where you are while looking from above
+const buildMarker = () => {
+  const material = new THREE.MeshBasicMaterial({color: '#5ac8fa'})
+  const group = new THREE.Group()
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 3, 8), material)
+  stem.position.y = 1.5
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.9, 16, 12), material)
+  head.position.y = 3.6
+  group.add(stem, head)
+  group.visible = false
+  return group
+}
+
+export const cityNavComponent = {
+  init() {
+    this.city = null
+    this.ready = false
+    this.mode = 'walk'
+    this.walk = {x: 0, z: 0, yaw: 0, pitch: 0, eyeY: null}
+    this.bird = {x: 0, z: 0, yaw: 0, distance: BIRD_START_DISTANCE}
+    this.transition = null
+    this.keys = new Set()
+    this.joy = {x: 0, y: 0, pointerId: null}
+    this.pointers = new Map()  // pointers down on the canvas: id → {x, y}
+    this.gesture = null        // where and when the current press began
+    this.wasDrag = false       // the last press was a drag (not a tap)
+    this.lastEdgeToast = 0
+
+    this.camera = document.getElementById('camera').object3D
+    this.camera.rotation.order = 'YXZ'  // yaw, then pitch
+    this.marker = buildMarker()
+    document.getElementById('siteFrame').object3D.add(this.marker)
+
+    this.birdButton = document.getElementById('birdButton')
+    this.birdButton.addEventListener('click', () => this.toggleBird())
+
+    this.load()
+    this.listenToKeys()
+    this.listenToPointers()
+    this.setUpJoystick()
+  },
+
+  // Loads the walk map and the three model files, showing progress
+  async load() {
+    const screen = document.getElementById('cityLoading')
+    const bar = screen.querySelector('progress')
+    screen.hidden = false
+    const parts = ['ground', 'cityBuildings', 'cityTrees'].map(id => new Promise((resolve, reject) => {
+      const el = document.getElementById(id)
+      const loaded = () => {
+        tuneCityTextures(el.getObject3D('mesh'), this.el.renderer)
+        resolve()
+      }
+      if (el.getObject3D('mesh')) loaded()
+      el.addEventListener('model-loaded', loaded, {once: true})
+      el.addEventListener('model-error', () => reject(new Error('Could not load the 3D model')), {once: true})
+    }))
+    const all = [loadCity(), ...parts]
+    let done = 0
+    all.forEach(p => p.then(() => { bar.value = ++done / all.length }, () => {}))
+
+    try {
+      const [city] = await Promise.all(all)
+      this.city = city
+    } catch (err) {
+      screen.querySelector('p').textContent = err.message
+      bar.hidden = true
+      return
+    }
+
+    const {spawn} = this.city
+    this.walk.x = spawn.x
+    this.walk.z = spawn.z
+    this.walk.yaw = THREE.MathUtils.degToRad(spawn.yawDeg)
+    this.ready = true
+    screen.hidden = true
+    document.getElementById('joystick').hidden = false
+    this.birdButton.hidden = false
+    this.el.emit('city-ready', {city: this.city})
+  },
+
+  listenToKeys() {
+    window.addEventListener('keydown', (event) => {
+      if (isTyping(event.target) || event.metaKey || event.ctrlKey) return
+      const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
+      if (key === 'b' && !event.repeat) {
+        this.toggleBird()
+        return
+      }
+      this.keys.add(key)
+      if (key.startsWith('Arrow')) event.preventDefault()
+    })
+    window.addEventListener('keyup', (event) => {
+      const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
+      this.keys.delete(key)
+      if (key === 'Shift') this.keys.delete('Shift')
+    })
+    // Keys held while the window loses focus never send keyup
+    window.addEventListener('blur', () => this.keys.clear())
+  },
+
+  // Drag to look (walking) or to move the map (bird's-eye), pinch and twist with two fingers.
+  // These listen on window without capture, so a press the gumball claims (it stops the event
+  // in the capture phase) never gets here.
+  listenToPointers() {
+    window.addEventListener('pointerdown', (event) => {
+      if (event.target !== this.el.canvas || event.button > 0) return
+      this.pointers.set(event.pointerId, {x: event.clientX, y: event.clientY})
+      if (this.pointers.size === 1) {
+        this.gesture = {x: event.clientX, y: event.clientY, time: performance.now()}
+        this.wasDrag = false
+      } else {
+        this.wasDrag = true  // a second finger: pinch or twist, never a tap
+      }
+    })
+
+    window.addEventListener('pointermove', (event) => {
+      const last = this.pointers.get(event.pointerId)
+      if (!last) return
+      const twoFingers = this.pointers.size === 2 ? this.fingerSpan() : null
+      const dx = event.clientX - last.x
+      const dy = event.clientY - last.y
+      last.x = event.clientX
+      last.y = event.clientY
+
+      if (!this.wasDrag && this.gesture &&
+        Math.hypot(event.clientX - this.gesture.x, event.clientY - this.gesture.y) > TAP_TOLERANCE_PX) {
+        this.wasDrag = true
+      }
+      if (!this.wasDrag || this.transition || !this.ready) return
+
+      if (twoFingers) {
+        const now = this.fingerSpan()
+        if (this.mode === 'bird') {
+          this.zoomBird(twoFingers.length / now.length)
+          this.bird.yaw += now.angle - twoFingers.angle
+        }
+      } else if (this.pointers.size === 1) {
+        if (this.mode === 'walk') {
+          // Drag the view: dragging right turns left, dragging down looks up
+          this.walk.yaw += dx * LOOK_PER_PX
+          this.walk.pitch = THREE.MathUtils.clamp(this.walk.pitch + dy * LOOK_PER_PX, -PITCH_LIMIT, PITCH_LIMIT)
+        } else {
+          this.panBirdByPixels(dx, dy)
+        }
+      }
+    })
+
+    const release = (event) => {
+      if (!this.pointers.delete(event.pointerId)) return
+      if (this.gesture && performance.now() - this.gesture.time > TAP_MAX_MS) this.wasDrag = true
+    }
+    window.addEventListener('pointerup', release)
+    window.addEventListener('pointercancel', release)
+
+    window.addEventListener('wheel', (event) => {
+      if (event.target !== this.el.canvas || this.mode !== 'bird' || this.transition) return
+      event.preventDefault()
+      this.zoomBird(Math.exp(event.deltaY * 0.001))
+    }, {passive: false})
+  },
+
+  // Length and angle of the line between the two fingers on the canvas
+  fingerSpan() {
+    const [a, b] = [...this.pointers.values()]
+    return {length: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), angle: Math.atan2(b.y - a.y, b.x - a.x)}
+  },
+
+  setUpJoystick() {
+    const pad = document.getElementById('joystick')
+    const knob = pad.firstElementChild
+    const move = (event) => {
+      const rect = pad.getBoundingClientRect()
+      const radius = rect.width / 2
+      let x = (event.clientX - rect.left - radius) / radius
+      let y = (event.clientY - rect.top - radius) / radius
+      const length = Math.hypot(x, y)
+      if (length > 1) {
+        x /= length
+        y /= length
+      }
+      this.joy.x = x
+      this.joy.y = y
+      knob.style.transform = `translate(${x * radius * 0.6}px, ${y * radius * 0.6}px)`
+    }
+    const end = (event) => {
+      if (event.pointerId !== this.joy.pointerId) return
+      this.joy = {x: 0, y: 0, pointerId: null}
+      knob.style.transform = ''
+    }
+    pad.addEventListener('pointerdown', (event) => {
+      event.preventDefault()
+      this.joy.pointerId = event.pointerId
+      pad.setPointerCapture(event.pointerId)
+      move(event)
+    })
+    pad.addEventListener('pointermove', (event) => {
+      if (event.pointerId === this.joy.pointerId) move(event)
+    })
+    pad.addEventListener('pointerup', end)
+    pad.addEventListener('pointercancel', end)
+  },
+
+  // Movement asked for this frame: forward and right (-1..1, more with Shift) and turn (rad/s)
+  input() {
+    const k = this.keys
+    let forward = 0
+    let right = 0
+    let turn = 0
+    if (k.has('w') || k.has('ArrowUp')) forward += 1
+    if (k.has('s') || k.has('ArrowDown')) forward -= 1
+    if (k.has('d')) right += 1
+    if (k.has('a')) right -= 1
+    if (k.has('ArrowRight') || k.has('e')) turn -= TURN_SPEED
+    if (k.has('ArrowLeft') || k.has('q')) turn += TURN_SPEED
+
+    const {x, y} = this.joy
+    if (Math.abs(y) > JOYSTICK_DEAD_ZONE) forward -= y
+    if (Math.abs(x) > JOYSTICK_DEAD_ZONE) {
+      // Walking, sideways turns (easiest with one thumb); from above it pans sideways
+      if (this.mode === 'walk') turn -= x * TURN_SPEED
+      else right += x
+    }
+    return {forward, right, turn, run: k.has('Shift')}
+  },
+
+  tick(time, delta) {
+    if (!this.ready) return
+    const dt = Math.min(delta || 16, 100) / 1000
+
+    if (this.transition) {
+      this.stepTransition()
+      return
+    }
+
+    const {forward, right, turn, run} = this.input()
+    if (this.mode === 'walk') {
+      const w = this.walk
+      w.yaw += turn * dt
+      const speed = (run ? RUN_SPEED : WALK_SPEED) * dt
+      // Camera forward is -z turned by yaw
+      const dx = (-Math.sin(w.yaw) * forward + Math.cos(w.yaw) * right) * speed
+      const dz = (-Math.cos(w.yaw) * forward - Math.sin(w.yaw) * right) * speed
+      if (dx || dz) this.tryMove(dx, dz)
+      this.applyWalkPose(dt)
+    } else {
+      const b = this.bird
+      b.yaw += turn * dt
+      const step = b.distance * BIRD_PAN_SPEED * dt * (run ? 2.5 : 1)
+      this.panBird((Math.cos(b.yaw) * right - Math.sin(b.yaw) * forward) * step,
+        (-Math.sin(b.yaw) * right - Math.cos(b.yaw) * forward) * step)
+      if (this.keys.has('=') || this.keys.has('+')) this.zoomBird(1 - dt)
+      if (this.keys.has('-')) this.zoomBird(1 + dt)
+      this.applyBirdPose()
+    }
+  },
+
+  // Walks by (dx, dz), sliding along walls; buildings and the boundary stop you
+  tryMove(dx, dz) {
+    const w = this.walk
+    // Straight on, else slide along the wall (only along an axis the step actually moves on)
+    const options = [[w.x + dx, w.z + dz]]
+    if (Math.abs(dx) > 1e-4) options.push([w.x + dx, w.z])
+    if (Math.abs(dz) > 1e-4) options.push([w.x, w.z + dz])
+    for (const [x, z] of options) {
+      if (this.city.canStand(x, z, BODY_RADIUS_M)) {
+        w.x = x
+        w.z = z
+        return
+      }
+    }
+    if (this.city.blockerAt(w.x + dx, w.z + dz, BODY_RADIUS_M) === OUTSIDE) {
+      const now = performance.now()
+      if (now - this.lastEdgeToast > EDGE_TOAST_MS) {
+        this.lastEdgeToast = now
+        toast('This is the edge of the site')
+      }
+    }
+  },
+
+  walkPose() {
+    const w = this.walk
+    const y = this.city.groundY(w.x, w.z) + EYE_HEIGHT_M
+    return {position: new THREE.Vector3(w.x, y, w.z), pitch: w.pitch, yaw: w.yaw}
+  },
+
+  applyWalkPose(dt) {
+    const pose = this.walkPose()
+    // Ease the eye height over small steps in the ground
+    const w = this.walk
+    w.eyeY = w.eyeY === null ? pose.position.y : w.eyeY + (pose.position.y - w.eyeY) * Math.min(1, dt * 8)
+    pose.position.y = w.eyeY
+    this.setCamera(pose)
+  },
+
+  birdPose() {
+    const b = this.bird
+    const cos = Math.cos(BIRD_PITCH)
+    const target = new THREE.Vector3(b.x, this.city.groundY(b.x, b.z), b.z)
+    // The camera looks along (-sin yaw · cos pitch, sin pitch, -cos yaw · cos pitch)
+    const back = new THREE.Vector3(Math.sin(b.yaw) * cos, -Math.sin(BIRD_PITCH), Math.cos(b.yaw) * cos)
+    return {position: target.addScaledVector(back, b.distance), pitch: BIRD_PITCH, yaw: b.yaw}
+  },
+
+  applyBirdPose() {
+    this.setCamera(this.birdPose())
+    // Keep the "you are here" pin readable from any height
+    this.marker.scale.setScalar(Math.max(1, this.bird.distance / 120))
+  },
+
+  setCamera({position, pitch, yaw}) {
+    this.camera.position.copy(position)
+    this.camera.rotation.set(pitch, yaw, 0)
+  },
+
+  // Moves the bird's-eye view so the ground follows a drag of (dx, dy) pixels
+  panBirdByPixels(dx, dy) {
+    const b = this.bird
+    const fov = THREE.MathUtils.degToRad(this.el.camera.fov)
+    const metersPerPx = (2 * b.distance * Math.tan(fov / 2)) / this.el.canvas.clientHeight
+    const right = -dx * metersPerPx
+    // The view is tilted, so ground distances along the view are stretched
+    const forward = (dy * metersPerPx) / Math.sin(-BIRD_PITCH)
+    this.panBird(Math.cos(b.yaw) * right - Math.sin(b.yaw) * forward,
+      -Math.sin(b.yaw) * right - Math.cos(b.yaw) * forward)
+  },
+
+  // Moves the middle of the bird's-eye view, kept over the site
+  panBird(dx, dz) {
+    const {x0, z0, cell, cols, rows} = this.city.grid
+    const b = this.bird
+    b.x = THREE.MathUtils.clamp(b.x + dx, x0, x0 + cols * cell)
+    b.z = THREE.MathUtils.clamp(b.z + dz, z0, z0 + rows * cell)
+  },
+
+  zoomBird(factor) {
+    const b = this.bird
+    b.distance = THREE.MathUtils.clamp(b.distance * factor, BIRD_MIN_DISTANCE, BIRD_MAX_DISTANCE)
+  },
+
+  // Switches between walking and bird's-eye, gliding the camera between the two
+  toggleBird() {
+    if (!this.ready || this.transition) return
+    if (this.mode === 'walk') {
+      const w = this.walk
+      Object.assign(this.bird, {x: w.x, z: w.z, yaw: w.yaw})
+      this.mode = 'bird'
+      this.marker.position.set(w.x, this.city.groundY(w.x, w.z), w.z)
+      this.marker.visible = true
+      this.startTransition(this.birdPose(), FOG.bird)
+    } else {
+      // Land in the middle of the view, or the nearest place you can stand
+      const b = this.bird
+      const spot = this.city.nearestStandable(b.x, b.z, BODY_RADIUS_M) || this.walk
+      Object.assign(this.walk, {x: spot.x, z: spot.z, yaw: b.yaw, pitch: 0, eyeY: null})
+      this.mode = 'walk'
+      this.marker.visible = false
+      this.startTransition(this.walkPose(), FOG.walk)
+    }
+    this.birdButton.textContent = this.mode === 'bird' ? 'Walk here' : "Bird's-eye"
+    this.el.emit('nav-mode-changed', {mode: this.mode})
+  },
+
+  // Goes to a spot on the site (from the site plan): walking, to the nearest place you can stand;
+  // from above, centers the view there
+  goTo(x, z) {
+    if (!this.ready) return
+    if (this.mode === 'bird') {
+      this.panBird(x - this.bird.x, z - this.bird.z)
+      this.startTransition(this.birdPose(), FOG.bird)
+      return
+    }
+    const spot = this.city.nearestStandable(x, z, BODY_RADIUS_M)
+    if (!spot) {
+      toast('You can’t stand there')
+      return
+    }
+    Object.assign(this.walk, {x: spot.x, z: spot.z, eyeY: null})
+    this.startTransition(this.walkPose(), FOG.walk, {hop: true})
+  },
+
+  // Flies to a placed object (a proposal picked in the list, the bell or the activity feed).
+  // Walking, you land a few meters from it, facing it with no building in between, and it sits
+  // in the upper half of the view so the info panel doesn't cover it. From above, the view
+  // centers on it and zooms in.
+  flyTo(entry) {
+    if (!this.ready) return
+    const {x, z, radius, height} = this.measure(entry)
+    if (this.mode === 'bird') {
+      this.panBird(x - this.bird.x, z - this.bird.z)
+      this.bird.distance = THREE.MathUtils.clamp(Math.max(FLY_BIRD_DISTANCE, height * 8), BIRD_MIN_DISTANCE, BIRD_MAX_DISTANCE)
+      this.startTransition(this.birdPose(), FOG.bird)
+      return
+    }
+    const spot = this.viewpoint(x, z, radius, height)
+    if (!spot) {
+      toast('Can’t find a place to see it from')
+      return
+    }
+    const eye = this.city.groundY(spot.x, spot.z) + EYE_HEIGHT_M
+    const middle = this.city.groundY(x, z) + height / 2
+    const fov = THREE.MathUtils.degToRad(this.el.camera.fov)
+    const pitch = Math.atan2(middle - eye, Math.hypot(x - spot.x, z - spot.z)) - fov * FLY_LOOK_LOWER
+    Object.assign(this.walk, {x: spot.x, z: spot.z, yaw: spot.yaw, pitch, eyeY: null})
+    this.startTransition(this.walkPose(), FOG.walk, {hop: true})
+  },
+
+  // An object's position, footprint radius and height, in meters. The height is the saved
+  // real-world one; the footprint comes from the model's proportions, so it doesn't matter
+  // whether its pop-in scale animation has finished.
+  measure({row, el}) {
+    const height = row.height_m
+    const box = new THREE.Box3().setFromObject(el.object3D)
+    const size = box.isEmpty() ? null : box.getSize(new THREE.Vector3())
+    const radius = size && size.y > 0 ? (Math.max(size.x, size.z) / 2) * (height / size.y) : height / 2
+    return {x: row.pos_x, z: row.pos_z, radius, height}
+  },
+
+  // A place to stand that sees the object: about FLY_VIEW_FACTOR times its size away, on the side
+  // you are coming from if possible, else around it; nearer or farther if nothing fits
+  viewpoint(x, z, radius, height) {
+    const distance = THREE.MathUtils.clamp(FLY_VIEW_FACTOR * Math.max(radius * 2, height) + 2,
+      FLY_MIN_DISTANCE, FLY_MAX_DISTANCE)
+    const from = Math.atan2(this.walk.x - x, this.walk.z - z)
+    for (const d of [distance, distance * 0.6, distance * 1.6, 3]) {
+      for (let k = 0; k <= 6; k++) {
+        for (const side of k === 0 || k === 6 ? [1] : [1, -1]) {
+          const a = from + side * k * Math.PI / 6
+          const px = x + Math.sin(a) * d
+          const pz = z + Math.cos(a) * d
+          // Facing the object: forward (-sin yaw, -cos yaw) points from (px, pz) to (x, z)
+          if (this.city.canStand(px, pz, BODY_RADIUS_M) && this.clearView(px, pz, x, z, radius)) {
+            return {x: px, z: pz, yaw: a}
+          }
+        }
+      }
+    }
+    const near = this.city.nearestStandable(x, z, BODY_RADIUS_M)
+    return near && {...near, yaw: Math.atan2(near.x - x, near.z - z)}
+  },
+
+  // Whether the walk map has no building between a spot and an object of this radius
+  clearView(px, pz, x, z, radius) {
+    const length = Math.hypot(x - px, z - pz) - radius
+    const step = this.city.grid.cell / 2
+    for (let s = 0; s < length; s += step) {
+      const t = s / (length + radius)
+      if (this.city.cellAt(px + (x - px) * t, pz + (z - pz) * t) === BUILDING) return false
+    }
+    return true
+  },
+
+  // Glides the camera to a pose. A long hop at street level arcs up over the buildings and takes
+  // longer, so it reads as flying across the site rather than through it.
+  startTransition(to, fog, {hop = false} = {}) {
+    const from = {position: this.camera.position.clone(), quaternion: this.camera.quaternion.clone()}
+    const toQuaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(to.pitch, to.yaw, 0, 'YXZ'))
+    const distance = Math.hypot(to.position.x - from.position.x, to.position.z - from.position.z)
+    const long = hop && distance > HOP_MIN_DISTANCE
+    this.transition = {
+      from,
+      to: {position: to.position, quaternion: toQuaternion},
+      start: performance.now(),
+      duration: long ? Math.min(HOP_MAX_MS, TRANSITION_MS + distance * HOP_MS_PER_M) : TRANSITION_MS,
+      arc: long ? Math.min(HOP_MAX_HEIGHT, distance * HOP_HEIGHT_PER_M) : 0,
+    }
+    const sceneFog = this.el.object3D.fog
+    if (sceneFog) {
+      sceneFog.near = fog.near
+      sceneFog.far = fog.far
+    }
+  },
+
+  stepTransition() {
+    const {from, to, start, duration, arc} = this.transition
+    const t = ease(Math.min(1, (performance.now() - start) / duration))
+    this.camera.position.lerpVectors(from.position, to.position, t)
+    this.camera.position.y += Math.sin(Math.PI * t) * arc
+    this.camera.quaternion.slerpQuaternions(from.quaternion, to.quaternion, t)
+    if (t === 1) {
+      this.transition = null
+      this.camera.rotation.order = 'YXZ'
+    }
+  },
+
+  // Where you are (walking) or the middle of the view (bird's-eye), for the site plan
+  state() {
+    const source = this.mode === 'walk' ? this.walk : this.bird
+    return {mode: this.mode, x: source.x, z: source.z, yaw: source.yaw, walker: this.walk}
+  },
+}

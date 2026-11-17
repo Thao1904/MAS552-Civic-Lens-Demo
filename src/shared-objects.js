@@ -39,7 +39,7 @@ export const sharedObjectsComponent = {
     this.db = account.db
     this.userId = account.userId
 
-    this.el.addEventListener('site-locked', () => {
+    this.el.addEventListener('city-ready', () => {
       this.load().catch((err) => {
         this.status.textContent = `Shared space unavailable: ${err.message}`
       })
@@ -212,6 +212,8 @@ export const sharedObjectsComponent = {
 
       // Tapping your own object selects it for the gumball (the menu is a long press/right-click)
       el.addEventListener('click', () => {
+        const nav = this.el.components['city-nav']
+        if (nav && nav.wasDrag) return  // looking around in the 3D city, not a tap
         if (this.isMine(entry.row)) this.el.components.gumball.select(el)
       })
     })

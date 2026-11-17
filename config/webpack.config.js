@@ -87,18 +87,8 @@ const config = {
     new CopyWebpackPlugin({
       patterns: [
         {
-          from: path.join(rootPath, 'external'),
-          to: path.join(distPath, 'external'),
-          noErrorOnMissing: true,
-        },
-        {
           from: path.join(srcPath, 'assets'),
           to: path.join(distPath, 'assets'),
-          noErrorOnMissing: true,
-        },
-        {
-          from: path.join(rootPath, 'image-targets'),
-          to: path.join(distPath, 'image-targets'),
           noErrorOnMissing: true,
         },
       ],

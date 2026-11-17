@@ -1,7 +1,7 @@
 // Activity feed (supabase/activity.sql): a strip at the top left with the latest common-layer
 // events, "maria proposed a bench". Tapping it expands the last 20; tapping an event there
-// opens that proposal's info panel. Shown once the site is anchored, in the Common and Both
-// views only.
+// flies to that proposal and opens its info panel. Shown once the city has loaded, in the
+// Common and Both views only.
 
 import {account} from './account'
 import {SITE} from './config/site'
@@ -24,7 +24,7 @@ export const activityFeedComponent = {
     this.list = this.feed.querySelector('ol')
     this.events = []  // oldest first
     this.expanded = false
-    this.anchored = false
+    this.ready = false
     this.view = 'both'
 
     // Collapsed, a tap anywhere expands it; expanded, a tap on an event opens it
@@ -35,8 +35,8 @@ export const activityFeedComponent = {
       else this.setExpanded(false)
     })
 
-    this.el.addEventListener('site-locked', () => {
-      this.anchored = true
+    this.el.addEventListener('city-ready', () => {
+      this.ready = true
       this.updateVisibility()
     }, {once: true})
     this.el.addEventListener('view-changed', ({detail}) => {
@@ -77,7 +77,7 @@ export const activityFeedComponent = {
   },
 
   updateVisibility() {
-    this.feed.hidden = !(this.anchored && this.view !== 'mine')
+    this.feed.hidden = !(this.ready && this.view !== 'mine')
     if (this.feed.hidden) this.setExpanded(false)
   },
 
@@ -108,7 +108,11 @@ export const activityFeedComponent = {
   openProposal(objectId) {
     const entry = this.el.components['shared-objects'].objects.get(objectId)
     this.setExpanded(false)
-    if (entry) this.el.components['object-menu'].open(entry)
-    else toast('That proposal is no longer shared')
+    if (!entry) {
+      toast('That proposal is no longer shared')
+      return
+    }
+    this.el.components['city-nav'].flyTo(entry)
+    this.el.components['object-menu'].open(entry)
   },
 }

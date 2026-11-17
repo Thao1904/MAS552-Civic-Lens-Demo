@@ -1,14 +1,46 @@
 # Civic Lens Demo
 
-Scan the SoftMind logo, describe an object ("a wooden park bench", "an organic wooden pavilion"),
-then tap the ground to place it in AR at real-world size. Built on 8th Wall's open-source A-Frame engine.
+Walk around a 3D model of Kendall Square, describe an object ("a wooden park bench", "an organic
+wooden pavilion"), then tap the ground to place it at real-world size and propose it to others,
+who can react and comment. Runs on phones, tablets and laptops in the browser, built on A-Frame.
+(The earlier AR version, anchored to the SoftMind logo with 8th Wall, is on the `demo1.0`
+branch.)
+
+## Moving around Kendall Square
+
+- **Walk:** on a phone or tablet, push the joystick (bottom left) up to walk and sideways to
+  turn, and drag anywhere else to look around. On a laptop, W/S or ↑/↓ walk, A/D step sideways,
+  ←/→ turn, Shift runs, and dragging looks around.
+- Buildings stop you, and so does the **site boundary** (40 m around the modelled buildings,
+  shown faded on the site plan).
+- **Site plan** (top right): a north-up map around you with your heading and the objects you
+  can see (blue: proposals, white: your private ones). Tap it for the whole plan, then tap a
+  spot to go there.
+- **Bird's-eye** (under the site plan, or B): look down on the site. Drag to move, pinch or
+  scroll to zoom, twist two fingers to turn. **Walk here** lands you back at street level in
+  the middle of the view. You can place and edit objects from above too.
+- **Flying to proposals:** tapping a proposal in the Proposals list, the bell or the activity
+  feed flies you there: you land a few meters away, facing it with no building in between,
+  arcing over the buildings on long hops. From above, the view centers and zooms on it.
+- A drag is never a tap, so looking around doesn't place objects, and the ground behind a
+  building can't be tapped through it.
+
+The model comes from the Kendall Square Model project (City of Cambridge 3D buildings, street
+tree inventory and 2025 ground plan), copied to `model/source/`. `npm run build:city`
+(`model/build-web.mjs`) turns it into the web files in `src/assets/city/`: lighter textures and
+Draco-compressed buildings and ground (~9 MB in total), instanced trees, and a walk map
+(`walk.png`, 0.5 m cells: buildings from the City footprints plus section cuts through the
+meshes), the site plan image, ground heights and the start point (`city.json`). Rerun it after
+changing the source model, the boundary margin or the start point (constants at the top of the
+script). Model files are stored with Git LFS.
 
 ## How it works
 
 ```
-Phone (A-Frame + 8th Wall)              src/
+Phone or laptop (A-Frame)               src/
   │  POST /api/resolve {prompt}           prompt-ui.js  text box → sets the current "brush"
-  ▼                                       site-anchor.js shared frame locked to the logo
+  ▼                                       city/         loads Kendall Square, walking, bird's-eye,
+                                                        site plan, flying to proposals
                                           tap-place.js  places the brush at real-world height
                                           gumball.js    moves / rotates a tapped object
                                           shared-objects.js  saves and syncs placed objects
@@ -42,7 +74,7 @@ instead (slower, and it costs Tripo credits).
 
 ### Accounts
 
-The app opens with an entry screen before the camera starts: type a **username** (no password,
+The app opens with an entry screen before the city loads: type a **username** (no password,
 a prototype decision: anyone who types a name acts as that user) or **continue as a guest** with
 a random name such as `Guest-Heron-42`. Usernames are 3–24 letters, numbers, `_` or `-`, and
 `Alex` and `alex` are the same user. A new name asks for confirmation, to catch typos. The
@@ -56,8 +88,8 @@ email and password derived from the name (`src/account.js`).
 
 ### Shared objects and layers
 
-Every placed object is a row in the Supabase table `objects` (positions in meters in the shared
-site frame), and every phone at the site sees changes live.
+Every placed object is a row in the Supabase table `objects` (site `kendall-streetscape`,
+positions in meters in the model's frame), and everyone in the city sees changes live.
 
 - New objects are **private**: only you see them, slightly see-through.
 - **Long-press** (or **right-click** on desktop) an object for its menu. **Publish** asks for a
@@ -74,18 +106,19 @@ site frame), and every phone at the site sees changes live.
   publishing again brings it back.
 - When someone comments on your proposal, the **bell** (top right, under your name) shows an
   unread count, including comments from while you were away, and a toast pops up if you're in
-  the app. Opening the list marks them read; tapping one opens that proposal's panel.
+  the app. Opening the list marks them read; tapping one flies to that proposal and opens its
+  panel. Only proposals at this site count (the AR demo's, in the same database, don't).
 - The **activity feed** (top left, in the Common and Both views) shows the latest common-layer
   events: "maria proposed a bench", "you updated the bench" (label or reason edited), "alex
   commented on the bench", "maria removed the bench" (unpublished or deleted). Private work and
-  gumball moves never appear. Tap it for the last 20, then tap an event to open its proposal.
-- **Proposals** (bottom left) lists every published object with its reactions and comment
+  gumball moves never appear. Tap it for the last 20, then tap an event to fly to its proposal.
+- **Proposals** (bottom right) lists every published object with its reactions and comment
   count, sorted by newest, most liked or most discussed, and filtered to everyone's, yours or
-  others'. Tapping a row rings its object in AR. **Hide** hides a proposal for you only (saved
+  others'. Tapping a row flies to its object and rings it. **Hide** hides a proposal for you only (saved
   to your account, and it stays hidden if it is unpublished and published again); **Solo**
-  shows only that one; **Compare** two of them to flip between them with the A/B bar. **Show
-  all** ends solo and compare. The info panel rings its object too.
-- **Mine / Common / Both** (bottom left) chooses which objects to show.
+  shows only that one; **Compare** two of them to flip between them with the A/B bar (both fly
+  to the first, and flipping keeps the view still). **Show all** ends solo and compare. The info panel rings its object too.
+- **Mine / Common / Both** (bottom right) chooses which objects to show.
 
 Row-level security in the database lets only owners change or delete objects.
 
@@ -148,8 +181,8 @@ Run both commands from the repo folder, each in its own terminal, and keep both 
 
 ### Opening it on a phone
 
-Phone browsers only allow camera access over HTTPS. A Cloudflare quick tunnel gives the local
-dev server a public HTTPS link (no account needed):
+A Cloudflare quick tunnel gives the local dev server a public HTTPS link the phone can open (no
+account needed):
 
 1. Install `cloudflared` once: `winget install Cloudflare.cloudflared`
 2. Start the back end with `npm run api`.
@@ -176,33 +209,6 @@ only with people you trust and stop the tunnel when you are done.
 Pushing `main` deploys the front end to GitHub Pages (see `.github/workflows/deploy.yml`). Pages
 only serves static files, so the backend must be hosted separately; set `API_BASE` in
 `src/prompt-ui.js` to its URL.
-
-## Shared site frame (SoftMind logo)
-
-Every phone that scans the SoftMind logo shares one coordinate frame, so content at a given
-spot appears at the same physical spot on all phones. `src/site-anchor.js` averages the first
-15 sightings of the logo, then locks the frame (`#siteRoot` → `#siteFrame`, in real-world
-meters); **Resync** re-anchors it. The ground and every placed object live inside `#siteFrame`,
-so positions are meters from the logo and objects follow the frame when it resyncs. The prompt
-and placement stay disabled until the first lock. On the laptop, which never scans the logo, the
-frame locks at once to the desktop scene, so it can still be used for development; its positions
-do not line up with any real logo. The target lives in `image-targets/` (generated with
-`npx @8thwall/image-target-cli@latest`) and is only registered on phones and tablets, so the
-desktop keeps its 3D view.
-
-- **Show the target:** print `image-targets/softmind_cropped.png`, or open it on a monitor at a
-  fixed size (same monitor, same zoom). Measure it with a ruler, and measure the height of its
-  center above the floor. Put all three in `src/config/site.js`; every phone must use the same
-  values.
-- **Debug view:** add `?debug=1` for the 1 m grid and axes, three test markers (red, green,
-  blue at fixed site positions), a yellow outline where the engine sees the logo, and a readout.
-
-## Notes on 8th Wall
-
-The camera's starting height (y = 8) sets the scale of 8th Wall's world units. On phones the
-logo's measured size converts those units to meters; on the laptop `site-anchor` assumes the
-start height is a phone held at ~1.6 m (5 units per meter). The camera must not be at a height
-(y) of zero.
 
 ## Attribution
 

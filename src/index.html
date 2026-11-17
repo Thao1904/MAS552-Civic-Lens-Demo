@@ -6,20 +6,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
 
   <title>Civic Lens Demo</title>
-  <meta name="description" content="Describe an object, then tap the ground to place it in AR.">
+  <meta name="description" content="Walk around Kendall Square and propose changes to the streetscape.">
 
-  <script crossorigin="anonymous" src="./external/scripts/8frame-1.5.0.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@8thwall/xrextras@1/dist/xrextras.js" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@8thwall/landing-page@1/dist/landing-page.js" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1/dist/xr.js" crossorigin="anonymous" async="true" data-preload-chunks="slam"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+  <script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/aframe@1.5.0/dist/aframe-v1.5.0.min.js"></script>
 </head>
 
 <body>
 <script src="bundle.js"></script>
-<!-- Copyright (c) 2022 8th Wall, Inc. -->
-<!-- body.html is optional; elements will be added to your html body after app.js is loaded. -->
-
-<!-- Entry screen (account.js): shown before the AR scene starts, unless a session is saved -->
+<!-- Entry screen (account.js): shown before the scene starts, unless a session is saved -->
 <div id="entryScreen" hidden>
   <h1>Civic Lens</h1>
   <form id="entryForm">
@@ -37,7 +34,7 @@
   <button id="accountButton" type="button" hidden></button>
   <!-- Notifications (notifications.js): the bell with its unread count, and the list -->
   <button id="bellButton" type="button" hidden>🔔<span id="bellCount" hidden></span></button>
-  <!-- Shown once the site is anchored -->
+  <!-- Shown once the city has loaded -->
   <form id="promptForm" hidden>
     <input id="promptInput" type="text" placeholder="Describe an object, e.g. a park bench"
       maxlength="200" autocomplete="off" required>
@@ -45,10 +42,19 @@
   </form>
   <!-- Activity feed (activity-feed.js): latest common-layer events; tap to expand -->
   <div id="activityFeed" hidden><ol></ol></div>
-  <span id="status">Point your camera at the SoftMind logo to start</span>
+  <span id="status"></span>
+  <!-- city/city-nav.js and city/site-plan.js: loading screen, joystick, the small site plan,
+       the bird's-eye switch and the full site plan -->
+  <div id="cityLoading" hidden><p>Loading Kendall Square…</p><progress max="1" value="0"></progress></div>
+  <div id="joystick" hidden><div></div></div>
+  <canvas id="miniMap" hidden aria-label="Site plan: tap to open"></canvas>
+  <button id="birdButton" type="button" hidden>Bird's-eye</button>
+  <div id="sitePlanSheet" hidden>
+    <p>Tap a spot to go there</p>
+    <canvas id="sitePlanCanvas"></canvas>
+    <button id="closeSitePlan" type="button">Close</button>
+  </div>
   <span id="credit"></span>
-  <!-- Shown once the site is anchored: re-averages the logo's pose on the next sightings -->
-  <button id="resyncButton" type="button" hidden>Resync</button>
   <!-- Proposals list (proposals-list.js): hide, solo or compare published objects -->
   <button id="proposalsButton" type="button" hidden>Proposals</button>
   <div id="proposalsSheet" class="sheet" hidden>
@@ -128,16 +134,19 @@
   </div>
 </div>
 
-<!-- prompt-ui picks the model from a text prompt, tap-place places it where the ground is tapped,
-     and gumball moves or rotates a placed object after it is tapped. shared-objects syncs placed
-     objects through Supabase, object-menu shows their long-press menu and info, feedback adds
-     reactions and comments to it, and publish-sheet asks for a label and reason when
-     publishing. notifications runs the bell for comments on your proposals, and
-     activity-feed shows what happens in the common layer. proposals-list hides, solos or
-     compares proposals, and highlight rings the object being looked at. site-anchor locks the
-     shared site frame to the SoftMind logo; site-debug shows its debug view with ?debug=1.
-     site-anchor comes after the components that listen for its site-locked event.
-     The scene is added from this template once the user is signed in (app.js). -->
+<!-- The scene, added from this template once the user is signed in (app.js).
+     #siteFrame is the Kendall Square model's own frame (meters, x = east, y = up above sea level,
+     z = south); placed objects are added to it.
+     city-nav loads the city and walks the camera around (collisions, boundary, bird's-eye,
+     flying to proposals) and site-plan draws the small site plan. prompt-ui picks the model from
+     a text prompt, tap-place places it where the ground is tapped, and gumball moves or rotates
+     a placed object after it is tapped. shared-objects syncs placed objects through Supabase,
+     object-menu shows their long-press menu and info, feedback adds reactions and comments to
+     it, and publish-sheet asks for a label and reason when publishing. notifications runs the
+     bell for comments on your proposals, and activity-feed shows what happens in the common
+     layer. proposals-list hides, solos or compares proposals, and highlight rings the object
+     being looked at. Buildings and the ground plan are unlit photo textures, so only placed
+     objects and trees use the lights. -->
 <template id="sceneTemplate">
 <a-scene
   tap-place
@@ -151,72 +160,37 @@
   activity-feed
   proposals-list
   highlight
-  site-anchor
-  site-debug
-  landing-page
-  xrextras-loading
-  xrextras-runtime-error
-  renderer="colorManagement:true"
-  xrweb="
-    allowedDevices: any;
-    defaultEnvironmentFogIntensity: 0.5; 
-    defaultEnvironmentFloorTexture: #groundTex; 
-    defaultEnvironmentFloorColor: #FFF;
-    defaultEnvironmentSkyBottomColor: #B4C4CC; 
-    defaultEnvironmentSkyTopColor: #5ac8fa;
-    defaultEnvironmentSkyGradientStrength: 0.5;">
+  city-nav
+  site-plan
+  renderer="colorManagement: true; maxCanvasWidth: 1920; maxCanvasHeight: 1920"
+  xr-mode-ui="enabled: false"
+  device-orientation-permission-ui="enabled: false"
+  loading-screen="enabled: false"
+  fog="type: linear; color: #cddbe4; near: 300; far: 1100"
+  background="color: #cddbe4">
 
-  <!-- We can define assets here to be loaded when A-Frame initializes -->
-  <a-assets>
-    <img id="groundTex" src="assets/sand.jpg">
-  </a-assets>
-
-  <!-- The raycaster will emit mouse events on scene objects specified with the cantap class -->
+  <!-- The raycaster emits mouse events on .cantap: the ground and visible placed objects -->
   <a-camera
     id="camera"
-    position="0 8 8"
-    raycaster="objects: .cantap"
-    cursor="
-      fuse: false;
-      rayOrigin: mouse;">
+    position="0 10 0"
+    look-controls="enabled: false"
+    wasd-controls="enabled: false"
+    camera="near: 0.1; far: 4500"
+    raycaster="objects: .cantap; far: 2000"
+    cursor="fuse: false; rayOrigin: mouse">
   </a-camera>
 
-  <a-entity
-    light="
-      type: directional;
-      intensity: 0.8;
-      castShadow: true;
-      shadowMapHeight:2048;
-      shadowMapWidth:2048;
-      shadowCameraTop: 40;
-      shadowCameraBottom: -40;
-      shadowCameraRight: 40;
-      shadowCameraLeft: -40;
-      target: #camera"
-    xrextras-attach="target: camera; offset: 8 15 4"
-    position="1 4.3 2.5"
-    shadow>
-  </a-entity>
+  <a-light type="hemisphere" color="#ffffff" ground-color="#8a8f7a" intensity="0.9"></a-light>
+  <a-light type="directional" color="#fff4e0" intensity="0.8" position="-0.5 1 0.4"></a-light>
 
-  <a-light type="ambient" intensity="0.5"></a-light>
-
-  <!-- Shared site frame, hidden until the logo has been scanned (see site-anchor.js). Positions
-       inside #siteFrame are real-world meters; placed objects are added to it. -->
-  <a-entity id="siteRoot" visible="false">
-    <a-entity id="siteFrame">
-      <!-- The floor: 200 m square, top face at y = 0. The cantap class lets it be tapped. -->
-      <a-box
-        id="ground"
-        class="cantap"
-        scale="200 2 200"
-        position="0 -1 0"
-        material="shader: shadow; transparent: true; opacity: 0.4"
-        shadow>
-      </a-box>
-    </a-entity>
+  <a-entity id="siteFrame">
+    <a-entity id="ground" class="cantap" gltf-model="assets/city/ground.glb"></a-entity>
+    <a-entity id="cityBuildings" gltf-model="assets/city/buildings.glb"></a-entity>
+    <a-entity id="cityTrees" gltf-model="assets/city/trees.glb"></a-entity>
   </a-entity>
 </a-scene>
 </template>
+
 
 </body>
 
