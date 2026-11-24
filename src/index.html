@@ -145,8 +145,8 @@
      it, and publish-sheet asks for a label and reason when publishing. notifications runs the
      bell for comments on your proposals, and activity-feed shows what happens in the common
      layer. proposals-list hides, solos or compares proposals, and highlight rings the object
-     being looked at. Buildings and the ground plan are unlit photo textures, so only placed
-     objects and trees use the lights. -->
+     being looked at. Buildings (photo textures) and the ground plan (flat colours) are unlit, so
+     only placed objects, trees and street furniture use the lights. -->
 <template id="sceneTemplate">
 <a-scene
   tap-place
@@ -184,9 +184,13 @@
   <a-light type="directional" color="#fff4e0" intensity="0.8" position="-0.5 1 0.4"></a-light>
 
   <a-entity id="siteFrame">
-    <a-entity id="ground" class="cantap" gltf-model="assets/city/ground.glb"></a-entity>
+    <a-entity id="cityGround" gltf-model="assets/city/ground.glb"></a-entity>
     <a-entity id="cityBuildings" gltf-model="assets/city/buildings.glb"></a-entity>
     <a-entity id="cityTrees" gltf-model="assets/city/trees.glb"></a-entity>
+    <a-entity id="cityStreet" gltf-model="assets/city/street.glb"></a-entity>
+    <!-- What taps hit: an invisible, light copy of the ground surface (city-nav builds it). The
+         ground plan itself has ~430,000 triangles, too many to test on every pointer move. -->
+    <a-entity id="ground" class="cantap"></a-entity>
   </a-entity>
 </a-scene>
 </template>

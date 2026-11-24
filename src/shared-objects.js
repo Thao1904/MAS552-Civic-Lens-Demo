@@ -82,6 +82,12 @@ export const sharedObjectsComponent = {
     return row.owner_id === this.userId
   },
 
+  // The ground height at a point, once the city has loaded (objects load after that)
+  groundY() {
+    const nav = this.el.components['city-nav']
+    return nav && nav.city ? (x, z) => nav.city.groundY(x, z) : null
+  },
+
   // Saves a new private object at a position in site meters, then shows it
   async create(position, {modelUrl, upright, height, prompt, label, attribution}) {
     const {data, error} = await this.db.from('objects').insert({
@@ -181,7 +187,7 @@ export const sharedObjectsComponent = {
       if (described) this.el.emit('object-described', {entry: known})
       // Leave an object this phone is dragging under the finger, not where an older save put it
       const {gumball} = this.el.components
-      if (!(gumball.drag && gumball.target === known.el)) setTransform(known.el, row)
+      if (!(gumball.drag && gumball.target === known.el)) setTransform(known.el, row, this.groundY())
       this.show(known)
       return
     }
@@ -191,7 +197,7 @@ export const sharedObjectsComponent = {
     this.objects.set(row.id, entry)
     el.dataset.objectId = row.id
     el.object3D.visible = false  // until the model is loaded and measured
-    setTransform(el, row)
+    setTransform(el, row, this.groundY())
     el.setAttribute('shadow', {receive: false})
     el.setAttribute('gltf-model', row.model_url)
 
@@ -264,8 +270,12 @@ export const sharedObjectsComponent = {
   },
 }
 
-const setTransform = (el, row) => {
-  el.object3D.position.set(row.pos_x, row.pos_y, row.pos_z)
+// Objects stand on the ground as it is now: placing only ever puts them on the ground, and the
+// saved height goes stale whenever the city model's ground changes (as when it was moved up to
+// the buildings' base level)
+const setTransform = (el, row, groundY) => {
+  const y = groundY ? groundY(row.pos_x, row.pos_z) : row.pos_y
+  el.object3D.position.set(row.pos_x, y, row.pos_z)
   el.object3D.rotation.y = THREE.MathUtils.degToRad(row.rotation_y)
 }
 

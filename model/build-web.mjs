@@ -3,12 +3,16 @@
 //   model/source/  full-size model from the Kendall Square Model project (same local frame:
 //                  metres, x = east, y = up (above sea level), z = south, origin -71.084, 42.364)
 //   src/assets/city/
-//     buildings.glb   textures halved, Draco geometry
-//     ground.glb      ground plan tiles, textures reduced, Draco geometry
-//     trees.glb       one GPU-instanced mesh per tree part instead of 3,700 nodes
+//     buildings.glb   textures reduced (what you see from afar), Draco geometry
+//     textures/       each building's texture at full source size, loaded by the app only for
+//                     the buildings near you (city/texture-streamer.js)
+//     textures.json   which file is which building's (by material name), and its size
+//     ground.glb      the vector ground plan (flat-coloured layers from Rhino), Draco geometry
+//     trees.glb       trees on the site, GPU-instanced: one draw per tree part and colour
+//     street.glb      street furniture on the site (lights, benches, ...), GPU-instanced
 //     walk.png        walk map, one pixel per CELL m: 0 walkable, 255 building, 128 outside the
 //                     boundary (rows go north to south, columns west to east)
-//     siteplan.jpg    top-down site plan on the same grid as walk.png
+//     siteplan.jpg    top-down site plan on the same grid as walk.png, coloured like the ground
 //     city.json       grid, boundary, ground heights and the starting point
 //
 // Usage: node model/build-web.mjs
@@ -19,7 +23,8 @@ import sharp from 'sharp'
 import draco3d from 'draco3dgltf'
 import {NodeIO} from '@gltf-transform/core'
 import {ALL_EXTENSIONS, KHRMaterialsUnlit} from '@gltf-transform/extensions'
-import {dedup, draco, flatten, instance, prune, weld} from '@gltf-transform/functions'
+import {dedup, draco, flatten, instance, prune, simplify, weld} from '@gltf-transform/functions'
+import {MeshoptSimplifier} from 'meshoptimizer'
 
 const SRC = 'model/source'
 const OUT = 'src/assets/city'
@@ -28,14 +33,19 @@ const CELL = 0.5               // walk map and site plan resolution, metres
 const BOUNDARY_MARGIN = 40     // walkable margin around the buildings, metres
 const HEIGHT_STEP = 5          // ground height grid spacing, metres
 const CUT_HEIGHTS = [0.4, 1.0, 1.7]  // section cuts above the ground that make building walls
-// Texture sizes, as a fraction of the source's width and height. Phones keep every texture in
-// GPU memory at ~5 bytes per pixel (with mipmaps), so this is the main lever on crashes:
-// buildings 0.7 ≈ 40 MP ≈ 215 MB, ground 1.0 ≈ 16 MP ≈ 85 MB. The app frees the decoded copies
-// once uploaded (city-textures.js), which is what makes this fit. The ground can't go above 1:
-// the City ground plan itself is 0.3 m per pixel.
-const BUILDING_TEXTURE_SCALE = 0.7
-const GROUND_TEXTURE_SCALE = 1
+// Building textures come in two sizes. buildings.glb carries every building's texture at this
+// fraction of the source's width and height, always loaded: 0.5 ≈ 20 MP ≈ 110 MB of GPU memory
+// (phones keep textures at ~5 bytes per pixel with mipmaps, so this is the main lever on
+// crashes). Near you, the app swaps in the full-size source texture from textures/, within a
+// budget (city/texture-streamer.js). The app also frees the decoded copies once uploaded
+// (city-textures.js). The source photos are ~13 cm per pixel; nothing sharper exists.
+const BUILDING_TEXTURE_SCALE = 0.5
 const JPEG_QUALITY = 85
+// Trees and street furniture: only what stands within this distance of the walk map's edge is
+// kept (the rest is never seen up close, and the trees alone are ~2.8 M triangles)
+const PROPS_MARGIN = 60
+// Tree meshes are simplified to this share of their triangles (phones draw every instance)
+const TREE_TRIANGLE_RATIO = 0.5
 // Starting point: Kendall/MIT station plaza, facing north
 const SPAWN = {lon: -71.0863, lat: 42.3624, yawDeg: 0}
 
@@ -68,8 +78,9 @@ const io = new NodeIO()
   .registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({'draco3d.encoder': await draco3d.createEncoderModule()})
 const buildings = await io.read(`${SRC}/KendallSquare_buildings.glb`)
-const ground = await io.read(`${SRC}/KendallSquare_ground.glb`)
+const ground = await io.read(`${SRC}/KendallSquare_ground_vector_draped.glb`)
 const trees = await io.read(`${SRC}/KendallSquare_trees.glb`)
+const street = await io.read(`${SRC}/KendallSquare_street.glb`)
 
 const applyMatrix = (m, x, y, z) => [
   m[0] * x + m[4] * y + m[8] * z + m[12],
@@ -136,7 +147,14 @@ const distanceToHull = (x, z) => {
   }
   return inside ? 0 : best
 }
-const GROUND_EXTENT = ground.getRoot().listNodes().find(n => n.getName() === 'Ground').getExtras().extent_local_m
+// The ground's extent, from its geometry
+const GROUND_EXTENT = {xmin: Infinity, xmax: -Infinity, zmin: Infinity, zmax: -Infinity}
+forEachTriangle(ground, (...pts) => {
+  for (const p of pts.slice(0, 3)) {
+    GROUND_EXTENT.xmin = Math.min(GROUND_EXTENT.xmin, p[0]); GROUND_EXTENT.xmax = Math.max(GROUND_EXTENT.xmax, p[0])
+    GROUND_EXTENT.zmin = Math.min(GROUND_EXTENT.zmin, p[2]); GROUND_EXTENT.zmax = Math.max(GROUND_EXTENT.zmax, p[2])
+  }
+})
 const X0 = Math.max(GROUND_EXTENT.xmin, Math.floor((minX - BOUNDARY_MARGIN) / 10) * 10)
 const X1 = Math.min(GROUND_EXTENT.xmax, Math.ceil((maxX + BOUNDARY_MARGIN) / 10) * 10)
 const Z0 = Math.max(GROUND_EXTENT.zmin, Math.floor((minZ - BOUNDARY_MARGIN) / 10) * 10)
@@ -166,33 +184,38 @@ const rasterTriangle = (a, b, c, cell, x0, z0, cols, rows, fn) => {
 }
 
 // ---------- ground: heights and the site plan image ----------
+// The vector ground is stacked layers (base, sidewalk, road, markings, ...) a few cm apart, each
+// following the ground surface. Where layers overlap, the highest is the one you see and stand on.
 const H_COLS = Math.round((X1 - X0) / HEIGHT_STEP) + 1
 const H_ROWS = Math.round((Z1 - Z0) / HEIGHT_STEP) + 1
 const heights = new Float32Array(H_COLS * H_ROWS).fill(NaN)
 const plan = Buffer.alloc(COLS * ROWS * 3)
+const planTop = new Float32Array(COLS * ROWS).fill(-Infinity)
 
-const textures = new Map()  // decoded ground tile textures
-for (const tex of ground.getRoot().listTextures()) {
-  const {data, info} = await sharp(Buffer.from(tex.getImage())).raw().toBuffer({resolveWithObject: true})
-  textures.set(tex, {data, info})
+// Layer colours: linear base colour factors, written to the image as sRGB
+const toSrgb = v => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055))
+const layerColour = new Map()
+for (const material of ground.getRoot().listMaterials()) {
+  layerColour.set(material, material.getBaseColorFactor().slice(0, 3).map(toSrgb))
 }
 forEachTriangle(ground, (a, b, c, i0, i1, i2, prim) => {
-  const uv = prim.getAttribute('TEXCOORD_0').getArray()
-  const tex = textures.get(prim.getMaterial().getBaseColorTexture())
   const tri = [[a[0], a[2]], [b[0], b[2]], [c[0], c[2]]]
+  const y = (w0, w1, w2) => w0 * a[1] + w1 * b[1] + w2 * c[1]
   // Heights on the coarse grid (sample points are grid nodes, so shift by half a step)
   rasterTriangle(...tri, HEIGHT_STEP, X0 - HEIGHT_STEP / 2, Z0 - HEIGHT_STEP / 2, H_COLS, H_ROWS,
-    (col, row, w0, w1, w2) => { heights[row * H_COLS + col] = w0 * a[1] + w1 * b[1] + w2 * c[1] })
-  // Site plan colours, sampled from the tile texture
+    (col, row, w0, w1, w2) => {
+      const i = row * H_COLS + col
+      const h = y(w0, w1, w2)
+      if (Number.isNaN(heights[i]) || h > heights[i]) heights[i] = h
+    })
+  // Site plan colours: the top layer at each cell
+  const colour = layerColour.get(prim.getMaterial())
   rasterTriangle(...tri, CELL, X0, Z0, COLS, ROWS, (col, row, w0, w1, w2) => {
-    const u = w0 * uv[i0 * 2] + w1 * uv[i1 * 2] + w2 * uv[i2 * 2]
-    const v = w0 * uv[i0 * 2 + 1] + w1 * uv[i1 * 2 + 1] + w2 * uv[i2 * 2 + 1]
-    const {data, info} = tex
-    const tx = Math.min(info.width - 1, Math.max(0, Math.floor(u * info.width)))
-    const ty = Math.min(info.height - 1, Math.max(0, Math.floor(v * info.height)))
-    const s = (ty * info.width + tx) * info.channels
-    const d = (row * COLS + col) * 3
-    plan[d] = data[s]; plan[d + 1] = data[s + 1]; plan[d + 2] = data[s + 2]
+    const i = row * COLS + col
+    const h = y(w0, w1, w2)
+    if (h <= planTop[i]) return
+    planTop[i] = h
+    plan[i * 3] = colour[0]; plan[i * 3 + 1] = colour[1]; plan[i * 3 + 2] = colour[2]
   })
 })
 const missingHeights = heights.filter(Number.isNaN).length
@@ -345,11 +368,31 @@ const shrink = async (doc, scale) => {
   }
 }
 
-// Photo textures already carry their light and shade: draw them unlit (also cheaper on phones)
+// Photo textures already carry their light and shade, and the ground plan is flat colour: draw
+// them unlit (also cheaper on phones)
 const makeUnlit = (doc) => {
   const unlit = doc.createExtension(KHRMaterialsUnlit)
   for (const material of doc.getRoot().listMaterials()) material.setExtension('KHR_materials_unlit', unlit.createUnlit())
 }
+
+// Full-size building textures, one file per building, before they are shrunk for the GLB. The
+// source JPEGs are copied as they are (no re-encoding).
+fs.rmSync(`${OUT}/textures`, {recursive: true, force: true})
+fs.mkdirSync(`${OUT}/textures`)
+const fullTextures = {}
+buildings.getRoot().listMaterials().forEach((material, i) => {
+  const texture = material.getBaseColorTexture()
+  if (!texture || texture.getMimeType() !== 'image/jpeg') return
+  const file = `textures/${String(i).padStart(3, '0')}.jpg`
+  fs.writeFileSync(`${OUT}/${file}`, texture.getImage())
+  const [width, height] = texture.getSize()
+  fullTextures[material.getName()] = {file, width, height}
+})
+fs.writeFileSync(`${OUT}/textures.json`, JSON.stringify({
+  note: 'Generated by model/build-web.mjs: full-size building textures by material name.',
+  textures: fullTextures,
+}))
+console.log(`full-size building textures: ${Object.keys(fullTextures).length}`)
 
 makeUnlit(buildings)
 await shrink(buildings, BUILDING_TEXTURE_SCALE)
@@ -358,12 +401,65 @@ await buildings.transform(weld(), prune(), draco())
 await io.write(`${OUT}/buildings.glb`, buildings)
 
 makeUnlit(ground)
-await shrink(ground, GROUND_TEXTURE_SCALE)
 await ground.transform(weld(), prune(), draco())
 await io.write(`${OUT}/ground.glb`, ground)
 
-// Trees: 1,850 trees x (trunk + crown) nodes would be ~3,700 draw calls; instancing makes it a few
-await trees.transform(dedup(), flatten(), instance({min: 2}), prune())
+// Drops the meshes (after flatten(), every mesh node sits at the scene root with its world
+// transform) whose position is more than PROPS_MARGIN m outside the walk map
+const cropToSite = (doc) => {
+  let kept = 0, dropped = 0
+  for (const node of doc.getRoot().listNodes()) {
+    if (!node.getMesh()) continue
+    const [x, , z] = node.getWorldTranslation()
+    if (x < X0 - PROPS_MARGIN || x > X1 + PROPS_MARGIN || z < Z0 - PROPS_MARGIN || z > Z1 + PROPS_MARGIN) {
+      node.dispose()
+      dropped++
+    } else kept++
+  }
+  return {kept, dropped}
+}
+
+// Triangles a document draws per frame, counting every instance
+const trianglesDrawn = (doc) => {
+  let total = 0
+  for (const node of doc.getRoot().listNodes()) {
+    const mesh = node.getMesh()
+    if (!mesh) continue
+    const instancing = node.getExtension('EXT_mesh_gpu_instancing')
+    const copies = instancing ? instancing.getAttribute('TRANSLATION').getCount() : 1
+    for (const prim of mesh.listPrimitives()) {
+      const idx = prim.getIndices()
+      total += copies * (idx ? idx.getCount() : prim.getAttribute('POSITION').getCount()) / 3
+    }
+  }
+  return Math.round(total)
+}
+
+// Trees: ~11,000 mesh nodes (trunk and crown per tree) share 177 meshes. Instancing draws each
+// shared mesh once for all its copies, and simplifying the meshes cuts the triangles.
+// The trees are flat-shaded, stored with a normal per face, so no two triangles share a vertex
+// and the simplifier can't remove any. Dropping the normals lets the vertices weld; the app
+// shades the trees flat again (city-textures.js), the same faceted look.
+await MeshoptSimplifier.ready
+await trees.transform(dedup(), flatten())
+const treeCrop = cropToSite(trees)
+for (const mesh of trees.getRoot().listMeshes()) {
+  for (const prim of mesh.listPrimitives()) prim.setAttribute('NORMAL', null)
+}
+await trees.transform(
+  weld(),
+  simplify({simplifier: MeshoptSimplifier, ratio: TREE_TRIANGLE_RATIO, error: 0.05}),
+  instance({min: 2}),
+  prune(),
+)
+console.log(`trees: ${treeCrop.kept} meshes kept, ${treeCrop.dropped} off the site; ${trianglesDrawn(trees)} triangles drawn`)
 await io.write(`${OUT}/trees.glb`, trees)
+
+// Street furniture: ~1,900 elements share 168 meshes
+await street.transform(dedup(), flatten())
+const streetCrop = cropToSite(street)
+await street.transform(weld(), instance({min: 2}), prune())
+console.log(`street: ${streetCrop.kept} kept, ${streetCrop.dropped} off the site; ${trianglesDrawn(street)} triangles drawn`)
+await io.write(`${OUT}/street.glb`, street)
 
 for (const f of fs.readdirSync(OUT)) console.log(`${f}: ${(fs.statSync(path.join(OUT, f)).size / 1e6).toFixed(2)} MB`)

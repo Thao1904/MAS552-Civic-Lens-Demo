@@ -9,6 +9,8 @@
 //   One finger or the mouse drags the map, two fingers pinch to zoom and twist to turn, the
 //   mouse wheel zooms, the joystick or keys pan. "Walk here" drops you back at street level in
 //   the middle of the view.
+// Lens: walking uses a 50 mm-equivalent "normal" lens, the human eye's perspective; bird's-eye a
+//   wider 28 mm. Both are matched on the screen's diagonal, so they hold in portrait and landscape.
 // Flying: the site plan (goTo) and proposals picked in the list, the bell or the activity feed
 //   (flyTo) glide you there, arcing over the buildings on long hops.
 //
@@ -18,12 +20,13 @@
 
 import {loadCity, BUILDING, OUTSIDE} from './city-data'
 import {tuneCityTextures} from './city-textures'
+import {TextureStreamer} from './texture-streamer'
 import {toast} from '../toast'
 
 const EYE_HEIGHT_M = 1.8
 const BODY_RADIUS_M = 0.3
-const WALK_SPEED = 3        // m/s (keys, or the joystick pushed all the way)
-const RUN_SPEED = 8         // m/s with Shift
+const WALK_SPEED = 6        // m/s (keys, or the joystick pushed all the way)
+const RUN_SPEED = 10        // m/s with Shift
 const TURN_SPEED = 1.6      // rad/s (←/→, or the joystick pushed sideways)
 const LOOK_PER_PX = 0.005   // rad per pixel dragged
 const PITCH_LIMIT = 1.35    // rad, up and down
@@ -54,7 +57,51 @@ const TAP_TOLERANCE_PX = 8
 const TAP_MAX_MS = 450
 const EDGE_TOAST_MS = 3000
 
-const FOG = {walk: {near: 300, far: 1100}, bird: {near: 900, far: 2600}}
+// Each view's fog and camera lens. Lenses are focal lengths in 35 mm-camera terms: 50 mm is the
+// photographers' "normal" lens, whose perspective matches the human eye, so things look the size
+// you'd expect standing there. From above, a wider lens takes in more of the site.
+const VIEWS = {
+  walk: {near: 300, far: 1100, lensMM: 50},
+  bird: {near: 900, far: 2600, lensMM: 28},
+}
+const FULL_FRAME_DIAGONAL_MM = 43.27  // of a 36 x 24 mm film frame
+
+// The vertical field of view (degrees, as the camera takes it) that gives a screen of this
+// aspect (width / height) the same diagonal field of view as the lens, in portrait or landscape
+const fovForLens = (lensMM, aspect) => {
+  const halfDiagonal = Math.atan(FULL_FRAME_DIAGONAL_MM / 2 / lensMM)
+  const halfVertical = Math.atan(Math.tan(halfDiagonal) / Math.sqrt(1 + aspect * aspect))
+  return THREE.MathUtils.radToDeg(2 * halfVertical)
+}
+
+// What taps on the ground hit: the ground-height grid (5 m) as an invisible mesh, ~60,000
+// triangles instead of the ground plan's ~430,000. It follows the ground plan's top layer, so a
+// tap lands on what you see. (Raycasting ignores visibility; the renderer skips it.)
+const buildTapSurface = (city) => {
+  const {x0, z0, step, cols, rows} = city.heights
+  const positions = new Float32Array(cols * rows * 3)
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const i = (r * cols + c) * 3
+      positions[i] = x0 + c * step
+      positions[i + 1] = city.heightCm[r * cols + c] / 100
+      positions[i + 2] = z0 + r * step
+    }
+  }
+  const indices = []
+  for (let r = 0; r < rows - 1; r++) {
+    for (let c = 0; c < cols - 1; c++) {
+      const a = r * cols + c
+      indices.push(a, a + cols, a + 1, a + 1, a + cols, a + cols + 1)
+    }
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geometry.setIndex(indices)
+  geometry.computeBoundingSphere()
+  geometry.computeBoundingBox()
+  return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({visible: false}))
+}
 
 const isTyping = target => target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)
 const ease = t => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2)
@@ -101,12 +148,13 @@ export const cityNavComponent = {
     this.setUpJoystick()
   },
 
-  // Loads the walk map and the three model files, showing progress
+  // Loads the walk map and the model files, showing progress
   async load() {
     const screen = document.getElementById('cityLoading')
     const bar = screen.querySelector('progress')
     screen.hidden = false
-    const parts = ['ground', 'cityBuildings', 'cityTrees'].map(id => new Promise((resolve, reject) => {
+    const ids = ['cityGround', 'cityBuildings', 'cityTrees', 'cityStreet']
+    const parts = ids.map(id => new Promise((resolve, reject) => {
       const el = document.getElementById(id)
       const loaded = () => {
         tuneCityTextures(el.getObject3D('mesh'), this.el.renderer)
@@ -116,23 +164,31 @@ export const cityNavComponent = {
       el.addEventListener('model-loaded', loaded, {once: true})
       el.addEventListener('model-error', () => reject(new Error('Could not load the 3D model')), {once: true})
     }))
-    const all = [loadCity(), ...parts]
+    const textures = fetch('assets/city/textures.json').then((response) => {
+      if (!response.ok) throw new Error('Could not load the texture list')
+      return response.json()
+    })
+    const all = [loadCity(), textures, ...parts]
     let done = 0
     all.forEach(p => p.then(() => { bar.value = ++done / all.length }, () => {}))
 
     try {
-      const [city] = await Promise.all(all)
+      const [city, manifest] = await Promise.all(all)
       this.city = city
+      const buildings = document.getElementById('cityBuildings').getObject3D('mesh')
+      this.streamer = new TextureStreamer(buildings, this.el.renderer, manifest.textures)
     } catch (err) {
       screen.querySelector('p').textContent = err.message
       bar.hidden = true
       return
     }
 
+    document.getElementById('ground').setObject3D('mesh', buildTapSurface(this.city))
     const {spawn} = this.city
     this.walk.x = spawn.x
     this.walk.z = spawn.z
     this.walk.yaw = THREE.MathUtils.degToRad(spawn.yawDeg)
+    this.setLens(VIEWS.walk.lensMM)
     this.ready = true
     screen.hidden = true
     document.getElementById('joystick').hidden = false
@@ -288,6 +344,10 @@ export const cityNavComponent = {
   tick(time, delta) {
     if (!this.ready) return
     const dt = Math.min(delta || 16, 100) / 1000
+    // Turning the phone or resizing the window changes the aspect: keep the same lens
+    if (this.el.camera.aspect !== this.lensAspect) this.setLens(this.lensMM)
+    // Full-size textures for the buildings near where the camera is, or is flying to
+    this.streamer.update(this.transition ? this.transition.to.position : this.camera.position)
 
     if (this.transition) {
       this.stepTransition()
@@ -408,7 +468,7 @@ export const cityNavComponent = {
       this.mode = 'bird'
       this.marker.position.set(w.x, this.city.groundY(w.x, w.z), w.z)
       this.marker.visible = true
-      this.startTransition(this.birdPose(), FOG.bird)
+      this.startTransition(this.birdPose(), VIEWS.bird)
     } else {
       // Land in the middle of the view, or the nearest place you can stand
       const b = this.bird
@@ -416,7 +476,7 @@ export const cityNavComponent = {
       Object.assign(this.walk, {x: spot.x, z: spot.z, yaw: b.yaw, pitch: 0, eyeY: null})
       this.mode = 'walk'
       this.marker.visible = false
-      this.startTransition(this.walkPose(), FOG.walk)
+      this.startTransition(this.walkPose(), VIEWS.walk)
     }
     this.birdButton.textContent = this.mode === 'bird' ? 'Walk here' : "Bird's-eye"
     this.el.emit('nav-mode-changed', {mode: this.mode})
@@ -428,7 +488,7 @@ export const cityNavComponent = {
     if (!this.ready) return
     if (this.mode === 'bird') {
       this.panBird(x - this.bird.x, z - this.bird.z)
-      this.startTransition(this.birdPose(), FOG.bird)
+      this.startTransition(this.birdPose(), VIEWS.bird)
       return
     }
     const spot = this.city.nearestStandable(x, z, BODY_RADIUS_M)
@@ -437,7 +497,7 @@ export const cityNavComponent = {
       return
     }
     Object.assign(this.walk, {x: spot.x, z: spot.z, eyeY: null})
-    this.startTransition(this.walkPose(), FOG.walk, {hop: true})
+    this.startTransition(this.walkPose(), VIEWS.walk, {hop: true})
   },
 
   // Flies to a placed object (a proposal picked in the list, the bell or the activity feed).
@@ -450,7 +510,7 @@ export const cityNavComponent = {
     if (this.mode === 'bird') {
       this.panBird(x - this.bird.x, z - this.bird.z)
       this.bird.distance = THREE.MathUtils.clamp(Math.max(FLY_BIRD_DISTANCE, height * 8), BIRD_MIN_DISTANCE, BIRD_MAX_DISTANCE)
-      this.startTransition(this.birdPose(), FOG.bird)
+      this.startTransition(this.birdPose(), VIEWS.bird)
       return
     }
     const spot = this.viewpoint(x, z, radius, height)
@@ -463,7 +523,7 @@ export const cityNavComponent = {
     const fov = THREE.MathUtils.degToRad(this.el.camera.fov)
     const pitch = Math.atan2(middle - eye, Math.hypot(x - spot.x, z - spot.z)) - fov * FLY_LOOK_LOWER
     Object.assign(this.walk, {x: spot.x, z: spot.z, yaw: spot.yaw, pitch, eyeY: null})
-    this.startTransition(this.walkPose(), FOG.walk, {hop: true})
+    this.startTransition(this.walkPose(), VIEWS.walk, {hop: true})
   },
 
   // An object's position, footprint radius and height, in meters. The height is the saved
@@ -513,22 +573,27 @@ export const cityNavComponent = {
 
   // Glides the camera to a pose. A long hop at street level arcs up over the buildings and takes
   // longer, so it reads as flying across the site rather than through it.
-  startTransition(to, fog, {hop = false} = {}) {
-    const from = {position: this.camera.position.clone(), quaternion: this.camera.quaternion.clone()}
+  // The lens blends along with the move.
+  startTransition(to, view, {hop = false} = {}) {
+    const from = {
+      position: this.camera.position.clone(),
+      quaternion: this.camera.quaternion.clone(),
+      lensMM: this.lensMM,
+    }
     const toQuaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(to.pitch, to.yaw, 0, 'YXZ'))
     const distance = Math.hypot(to.position.x - from.position.x, to.position.z - from.position.z)
     const long = hop && distance > HOP_MIN_DISTANCE
     this.transition = {
       from,
-      to: {position: to.position, quaternion: toQuaternion},
+      to: {position: to.position, quaternion: toQuaternion, lensMM: view.lensMM},
       start: performance.now(),
       duration: long ? Math.min(HOP_MAX_MS, TRANSITION_MS + distance * HOP_MS_PER_M) : TRANSITION_MS,
       arc: long ? Math.min(HOP_MAX_HEIGHT, distance * HOP_HEIGHT_PER_M) : 0,
     }
     const sceneFog = this.el.object3D.fog
     if (sceneFog) {
-      sceneFog.near = fog.near
-      sceneFog.far = fog.far
+      sceneFog.near = view.near
+      sceneFog.far = view.far
     }
   },
 
@@ -538,10 +603,21 @@ export const cityNavComponent = {
     this.camera.position.lerpVectors(from.position, to.position, t)
     this.camera.position.y += Math.sin(Math.PI * t) * arc
     this.camera.quaternion.slerpQuaternions(from.quaternion, to.quaternion, t)
+    this.setLens(from.lensMM + (to.lensMM - from.lensMM) * t)
     if (t === 1) {
       this.transition = null
       this.camera.rotation.order = 'YXZ'
     }
+  },
+
+  // Sets the camera's field of view to match a lens on this screen (A-Frame keeps the camera's
+  // aspect up to date)
+  setLens(lensMM) {
+    const camera = this.el.camera
+    this.lensMM = lensMM
+    this.lensAspect = camera.aspect
+    camera.fov = fovForLens(lensMM, camera.aspect)
+    camera.updateProjectionMatrix()
   },
 
   // Where you are (walking) or the middle of the view (bird's-eye), for the site plan

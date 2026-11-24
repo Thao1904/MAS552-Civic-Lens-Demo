@@ -25,14 +25,30 @@ branch.)
 - A drag is never a tap, so looking around doesn't place objects, and the ground behind a
   building can't be tapped through it.
 
-The model comes from the Kendall Square Model project (City of Cambridge 3D buildings, street
-tree inventory and 2025 ground plan), copied to `model/source/`. `npm run build:city`
-(`model/build-web.mjs`) turns it into the web files in `src/assets/city/`: lighter textures and
-Draco-compressed buildings and ground (~9 MB in total), instanced trees, and a walk map
-(`walk.png`, 0.5 m cells: buildings from the City footprints plus section cuts through the
-meshes), the site plan image, ground heights and the start point (`city.json`). Rerun it after
-changing the source model, the boundary margin or the start point (constants at the top of the
-script). Model files are stored with Git LFS.
+The model comes from the Kendall Square Model project (City of Cambridge 3D buildings, the 2025
+ground plan as flat-coloured vector layers, the 2026 tree inventory with 2024 LiDAR sizes, and
+street furniture), copied to `model/source/`. When that project changes, copy its
+`KendallSquare_buildings.glb`, `KendallSquare_ground_vector_draped.glb`,
+`KendallSquare_trees.glb` and `KendallSquare_street.glb` from `output/` into `model/source/`
+and run `npm run build:city` (`model/build-web.mjs`). It writes the web files in
+`src/assets/city/` (~7 MB loaded at start, plus 13 MB of full-size building textures loaded as
+you walk):
+
+- buildings and the ground plan, both Draco-compressed and unlit. Building textures come in two
+  sizes: every building at half size in `buildings.glb`, and each building's full-size source
+  texture in `textures/` (listed in `textures.json`). The app swaps in the full-size textures
+  for the buildings within ~160 m of the camera, nearest first, and gives them back beyond
+  ~230 m, keeping at most 24 megapixels of them loaded (`src/city/texture-streamer.js`). Flying
+  somewhere starts loading the destination's textures right away;
+- trees and street furniture within 60 m of the site, GPU-instanced (one draw per shared
+  model), with tree models simplified to half their triangles (~1.1 M triangles drawn);
+- a walk map (`walk.png`, 0.5 m cells: buildings from the City footprints plus section cuts
+  through the meshes), the site plan image (coloured like the ground plan), ground heights
+  (the top ground layer, on a 5 m grid) and the start point (`city.json`).
+
+Taps on the ground hit an invisible copy of that 5 m height grid, not the ~430,000-triangle
+ground plan. Rerun the build after changing the source model, the boundary margin or the start
+point (constants at the top of the script). Model files are stored with Git LFS.
 
 ## How it works
 
