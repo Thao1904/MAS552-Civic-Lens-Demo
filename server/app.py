@@ -4,6 +4,7 @@ Run from the repo folder:  npm run api
 """
 
 import logging
+import re
 from uuid import UUID
 
 import anthropic
@@ -83,6 +84,33 @@ async def resolve(request: ResolveRequest) -> dict:
         "uprightRotation": [0, 0, 0],  # generated GLBs are Y-up
         "attribution": tripo.ATTRIBUTION,
     }
+
+
+class EditRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=200)
+    heightM: float = Field(gt=0, le=1000)
+    builtHeightM: float = Field(gt=0, le=1000)
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-f]{6}$")
+
+
+@app.post("/api/edit")
+async def edit(request: EditRequest) -> dict:
+    """Turn a description of a change to a building ("brick red, 3 floors taller") into its new
+    colour and height. "color" is a #rrggbb colour, or null for the building's own colour, and
+    is left out when the colour stays; "heightM" is null when the height stays."""
+    plan = await llm_router.plan_edit(request.prompt, request.heightM, request.builtHeightM, request.color)
+    if plan is None:
+        raise HTTPException(503, "Describing changes needs the Anthropic key. Use the colours and the slider.")
+    body = {
+        "heightM": max(3.0, min(plan.height_m, 1000.0)) if plan.height_m else None,
+        "summary": plan.summary,
+    }
+    color = plan.color.strip().lower()
+    if plan.color_change == "set" and re.fullmatch(r"#[0-9a-f]{6}", color):
+        body["color"] = color
+    elif plan.color_change == "original":
+        body["color"] = None
+    return body
 
 
 @app.get("/api/supabase-config")

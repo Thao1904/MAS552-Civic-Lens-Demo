@@ -540,8 +540,10 @@ export const cityNavComponent = {
   // A place to stand that sees the object: about FLY_VIEW_FACTOR times its size away, on the side
   // you are coming from if possible, else around it; nearer or farther if nothing fits
   viewpoint(x, z, radius, height) {
+    // Placed objects are seen from at most FLY_MAX_DISTANCE; a building (a proposed change to
+    // one) from far enough to see it whole
     const distance = THREE.MathUtils.clamp(FLY_VIEW_FACTOR * Math.max(radius * 2, height) + 2,
-      FLY_MIN_DISTANCE, FLY_MAX_DISTANCE)
+      FLY_MIN_DISTANCE, Math.max(FLY_MAX_DISTANCE, radius + height))
     const from = Math.atan2(this.walk.x - x, this.walk.z - z)
     for (const d of [distance, distance * 0.6, distance * 1.6, 3]) {
       for (let k = 0; k <= 6; k++) {

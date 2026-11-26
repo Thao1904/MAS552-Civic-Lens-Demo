@@ -59,3 +59,48 @@ async def route(prompt: str) -> Route:
     )
     # parsed_output is None if the model refused or was cut off
     return response.parsed_output or _fallback(prompt)
+
+
+EDIT_PROMPT = """You turn a person's description of a change to an existing building into new
+settings. Only two things can change: the facade colour and the building's height. You are
+given the building's current proposed height and colour, and its height as built.
+
+Return:
+- color_change: "set" to give the building a new colour, "original" to go back to its own
+  colour (the photo texture), or "keep" to leave the colour as it is.
+- color: when color_change is "set", the colour as lowercase #rrggbb. Pick a realistic facade
+  shade for named colours and materials ("brick" is about #a5523a, "sandstone" about #d8c49a,
+  "light grey" about #c7cbd1); otherwise an empty string.
+- height_m: the new total height in meters, from the base to the roof, or null to keep the
+  height. One floor is about 3.5 m. Relative changes ("2 floors taller", "10% shorter",
+  "5 m higher") apply to the current proposed height; "as built", "original height" means the
+  built height. Never below 3 m.
+- summary: one short sentence saying what changed, e.g. "Painted brick red, 7 m taller (45 m)."
+  If the description asks for something else (windows, materials, a new shape), do what you
+  can with colour and height and say in the summary that only colour and height can change."""
+
+
+class EditPlan(BaseModel):
+    color_change: Literal["keep", "set", "original"] = Field(description="What happens to the colour")
+    color: str = Field(description="New colour as #rrggbb when color_change is set, else empty")
+    height_m: float | None = Field(description="New total height in meters, or null to keep it")
+    summary: str = Field(description="One sentence saying what changed")
+
+
+async def plan_edit(prompt: str, height_m: float, built_height_m: float, color: str | None) -> EditPlan | None:
+    """Turn a description of a building change into a colour and height. None without an
+    Anthropic key, or if the model gives no answer."""
+    if _client is None:
+        return None
+    current = (
+        f"Current proposed height: {height_m:.1f} m. Height as built: {built_height_m:.1f} m. "
+        f"Current colour: {color or 'its own (photo texture)'}.\n\nChange: {prompt}"
+    )
+    response = await _client.messages.parse(
+        model=MODEL,
+        max_tokens=4096,
+        system=EDIT_PROMPT,
+        messages=[{"role": "user", "content": current}],
+        output_format=EditPlan,
+    )
+    return response.parsed_output

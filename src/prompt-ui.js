@@ -1,5 +1,6 @@
 // Text prompt overlay: sends the user's description to the backend and makes the returned
-// model the current tap-place "brush".
+// model the current tap-place "brush". It hides while a building's edit bar is open, which has
+// its own text box for describing changes (building-edits.js).
 
 import {api} from './api'
 
@@ -25,6 +26,10 @@ export const promptUiComponent = {
     form.addEventListener('submit', (event) => {
       event.preventDefault()
       this.resolve(this.input.value.trim())
+    })
+
+    this.el.addEventListener('building-edit', ({detail: {target}}) => {
+      form.hidden = Boolean(target)
     })
 
     // The form starts hidden while the city loads

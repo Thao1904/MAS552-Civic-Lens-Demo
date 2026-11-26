@@ -8,6 +8,9 @@
 // proposal, and the owner's later edits go live. Only the owner can move, publish or delete an
 // object; row-level security enforces this as well.
 //
+// A proposed change to an existing building (kind 'edit', building-edits.js) is a row here too, so
+// it is published, hidden, soloed and flown to the same way; it has no model of its own.
+//
 // What this phone shows: the Mine / Common / Both view, minus proposals the user hid (saved in
 // hidden_objects, so it follows their account), unless the proposals list is showing only some
 // objects (solo or compare, not saved).
@@ -107,6 +110,19 @@ export const sharedObjectsComponent = {
     this.upsert(data)
   },
 
+  // Saves a new private change to a building (building-edits.js) and returns its entry
+  async createEdit(fields) {
+    const {data, error} = await this.db.from('objects').insert({
+      site_id: SITE.siteId,
+      layer: 'private',
+      kind: 'edit',
+      ...fields,
+    }).select().single()
+    if (error) throw error
+    this.upsert(data)
+    return this.objects.get(data.id)
+  },
+
   // Saves a dragged object's position and rotation: during the drag at most every
   // SAVE_INTERVAL_MS, and always once when it ends
   save(el, final) {
@@ -179,6 +195,10 @@ export const sharedObjectsComponent = {
 
   // Creates or updates the entity for a row
   upsert(row) {
+    if (row.kind === 'edit') {
+      this.upsertEdit(row)
+      return
+    }
     const known = this.objects.get(row.id)
     if (known) {
       // Let an open info panel show a new label, reason or layer (not every drag)
@@ -231,6 +251,32 @@ export const sharedObjectsComponent = {
     this.el.emit('object-added', {entry})
   },
 
+  // A change to a building has no model of its own: the building itself changes
+  // (building-edits.js). Its entity sits at the building's center on the ground and holds an
+  // invisible box the building's new size, so the highlight ring and flying to it work.
+  upsertEdit(row) {
+    const edits = this.el.components['building-edits']
+    const known = this.objects.get(row.id)
+    const entry = known || {row, el: document.createElement('a-entity'), loaded: true, shown: false}
+    const described = known && ['layer', 'label', 'reason'].some(key => known.row[key] !== row[key])
+    entry.row = row
+    const {el} = entry
+    const groundY = this.groundY()
+    el.object3D.position.set(row.pos_x, groundY ? groundY(row.pos_x, row.pos_z) : row.pos_y, row.pos_z)
+    el.setObject3D('proxy', edits.proxy(row.target, row.height_m))
+    if (known) {
+      if (described) this.el.emit('object-described', {entry})
+      this.show(entry)
+      return
+    }
+    el.dataset.objectId = row.id
+    el.object3D.visible = false
+    this.objects.set(row.id, entry)
+    this.frame.appendChild(el)
+    this.show(entry)
+    this.el.emit('object-added', {entry})
+  },
+
   remove(id) {
     const entry = this.objects.get(id)
     if (!entry) return
@@ -239,15 +285,22 @@ export const sharedObjectsComponent = {
     this.el.emit('object-removed', {entry})
     entry.el.remove()
     this.objects.delete(id)
+    if (entry.row.kind === 'edit') this.el.components['building-edits'].refresh(entry.row.target)
   },
 
   // Applies the current view and the private look to a loaded object
-  show({row, el, loaded}) {
+  show(entry) {
+    const {row, el, loaded} = entry
     if (!loaded) return
     const visible = this.only
       ? this.only.has(row.id)
       : VIEWS[this.view](row, this.isMine(row)) && !this.hiddenIds.has(row.id)
+    entry.shown = visible
     el.object3D.visible = visible
+    if (row.kind === 'edit') {
+      this.el.components['building-edits'].refresh(row.target)
+      return
+    }
     // The camera's raycaster only targets .cantap, so hidden objects can't be tapped
     el.classList.toggle('cantap', visible)
     setOpacity(el, row.layer === 'private' ? PRIVATE_OPACITY : 1)

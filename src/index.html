@@ -101,6 +101,27 @@
     </section>
     <div></div>
   </div>
+  <!-- Edit bar (building-edits.js): a proposed colour and height for an existing building -->
+  <div id="editBar" class="sheet" hidden>
+    <h2></h2>
+    <p id="editMessage"></p>
+    <div id="editColors">
+      <button type="button" class="swatch original" title="Its own colour" aria-label="Its own colour"></button>
+      <label class="swatch picker" title="Any colour"><input id="editColorPicker" type="color" value="#e07a5f" aria-label="Any colour"></label>
+    </div>
+    <label for="editHeight">Height: <output id="editHeightValue"></output></label>
+    <input id="editHeight" type="range" step="0.5">
+    <form id="editTextForm">
+      <input id="editText" type="text" placeholder="Or type: brick red, 3 floors taller"
+        maxlength="200" autocomplete="off" required>
+      <button type="submit">Apply</button>
+    </form>
+    <div>
+      <button id="editPublish" type="button">Publish…</button>
+      <button id="editReset" type="button">Reset</button>
+      <button id="editDone" type="button">Done</button>
+    </div>
+  </div>
   <!-- Publish sheet (publish-sheet.js): a proposal's label and reason -->
   <form id="publishSheet" class="sheet" hidden>
     <p></p>
@@ -145,7 +166,8 @@
      it, and publish-sheet asks for a label and reason when publishing. notifications runs the
      bell for comments on your proposals, and activity-feed shows what happens in the common
      layer. proposals-list hides, solos or compares proposals, and highlight rings the object
-     being looked at. Buildings (photo textures) and the ground plan (flat colours) are unlit, so
+     being looked at, and building-edits recolours and stretches buildings for proposed changes
+     to them. Buildings (photo textures) and the ground plan (flat colours) are unlit, so
      only placed objects, trees and street furniture use the lights. -->
 <template id="sceneTemplate">
 <a-scene
@@ -160,6 +182,7 @@
   activity-feed
   proposals-list
   highlight
+  building-edits
   city-nav
   site-plan
   renderer="colorManagement: true; maxCanvasWidth: 1920; maxCanvasHeight: 1920"

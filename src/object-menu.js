@@ -26,7 +26,7 @@ export const objectMenuComponent = {
     window.addEventListener('pointerdown', ({pointerType, target, clientX, clientY}) => {
       if (pointerType !== 'touch' || target !== this.el.canvas) return
       this.press = {x: clientX, y: clientY}
-      this.timer = setTimeout(() => this.openUnderCursor(), LONG_PRESS_MS)
+      this.timer = setTimeout(() => this.openUnderCursor(this.press.x, this.press.y), LONG_PRESS_MS)
     }, true)
     window.addEventListener('pointermove', ({clientX, clientY}) => {
       if (this.timer && Math.hypot(clientX - this.press.x, clientY - this.press.y) > MOVE_TOLERANCE_PX) {
@@ -41,7 +41,7 @@ export const objectMenuComponent = {
     window.addEventListener('contextmenu', (event) => {
       if (event.target !== this.el.canvas) return
       event.preventDefault()
-      this.openUnderCursor()
+      this.openUnderCursor(event.clientX, event.clientY)
     })
 
     this.el.addEventListener('object-removed', ({detail}) => {
@@ -58,12 +58,22 @@ export const objectMenuComponent = {
     return id && this.el.components['shared-objects'].objects.get(id)
   },
 
-  // Opens the menu for the object under the pointer, unless the press is dragging a gumball handle
-  openUnderCursor() {
+  // Opens the menu for the object under the pointer, unless the press is dragging a gumball
+  // handle. On a building: the change it shows, or the edit bar if it shows none.
+  openUnderCursor(x, y) {
     this.timer = null
     if (this.el.components.gumball.drag) return
     const entry = this.objectFor(document.getElementById('camera').components.cursor.intersectedEl)
-    if (entry) this.open(entry)
+    if (entry) {
+      this.open(entry)
+      return
+    }
+    const edits = this.el.components['building-edits']
+    const target = edits.pick(x, y)
+    if (!target) return
+    const shown = edits.shownEdit(target)
+    if (shown) this.open(shown)
+    else edits.openBar(target)
   },
 
   cancelPress() {
@@ -98,6 +108,10 @@ export const objectMenuComponent = {
     this.reason.hidden = !this.reason.textContent
 
     const buttons = []
+    const edits = this.el.components['building-edits']
+    if (row.kind === 'edit') {
+      buttons.push([mine ? 'Change it' : 'Propose a change', () => edits.openBar(row.target)])
+    }
     if (mine) {
       const sheet = this.el.components['publish-sheet']
       if (common) {

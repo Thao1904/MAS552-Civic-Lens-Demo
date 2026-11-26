@@ -67,6 +67,7 @@ Phone or laptop (A-Frame)               src/
                                           activity-feed.js   common-layer events
                                           proposals-list.js  hide / solo / compare
                                           highlight.js       ring around an object
+                                          building-edits.js  new colour / height for buildings
 Python backend (holds API keys)         server/
   1. LLM router → {source, query,         llm_router.py Claude Haiku (optional, see below)
                    height_m, label}
@@ -136,6 +137,26 @@ positions in meters in the model's frame), and everyone in the city sees changes
   to the first, and flipping keeps the view still). **Show all** ends solo and compare. The info panel rings its object too.
 - **Mine / Common / Both** (bottom right) chooses which objects to show.
 
+#### Changing existing buildings
+
+**Long-press** (or **right-click**) a building to propose a new look for it. The building
+wiggles to show it is selected, and the edit bar opens (the "describe an object" box at the top
+hides until you are done). It previews every change live: tap a colour (or pick any colour, or
+"its own colour", the slashed swatch), and drag the **height slider** (in meters, 3 m up to
+three times the building's height, with the number of floors at ~3.5 m each). The bar's own
+text box takes a change in words: "sandstone, 2 floors taller" (the backend turns it into a
+colour and height with Claude, `POST /api/edit`). **Done** keeps the change private,
+**Publish…** proposes it, **Reset** goes back to the building as built.
+
+A change is a row in `objects` like a placed object (`kind = 'edit'`, the building's node name in
+`target`, its `color` and new `height_m`), so publishing, reactions, comments, the bell, the
+activity feed, the Proposals list (hide, solo, compare), flying to it and Mine / Common / Both
+all work for it. Long-pressing a changed building opens its proposal; others can **Propose a
+change** of their own. A building shows one change at a time: yours if you have one, else the
+latest published one (use Solo or Compare to see a particular one). Recolouring keeps the photo
+texture's light and dark detail; height stretches the building up from its base, windows
+included, and moves its rooftop pieces with the roof (`src/building-edits.js`).
+
 Row-level security in the database lets only owners change or delete objects.
 
 #### Supabase setup (once)
@@ -143,8 +164,8 @@ Row-level security in the database lets only owners change or delete objects.
 1. In the Supabase dashboard's SQL Editor, run each file in `supabase/` once, in order:
    `schema.sql` (objects table, security rules, live updates, the public `models` bucket),
    `accounts.sql` (profiles), `proposals.sql` (label, reason and publish time),
-   `feedback.sql` (reactions and comments), `notifications.sql`, `activity.sql`, then
-   `hidden.sql` (personal hiding).
+   `feedback.sql` (reactions and comments), `notifications.sql`, `activity.sql`,
+   `hidden.sql` (personal hiding), then `edits.sql` (changes to buildings).
 2. In Authentication → Sign In / Providers, enable **Allow anonymous sign-ins**, and under
    Email turn **off** "Confirm email" (usernames sign in with made-up addresses).
 3. Put the project settings in `secrets/Supabase Settings.txt` (see below).

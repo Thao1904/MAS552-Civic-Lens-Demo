@@ -14,6 +14,7 @@ import {notificationsComponent} from './notifications'
 import {activityFeedComponent} from './activity-feed'
 import {proposalsListComponent} from './proposals-list'
 import {highlightComponent} from './highlight'
+import {buildingEditsComponent} from './building-edits'
 import {cityNavComponent} from './city/city-nav'
 import {sitePlanComponent} from './city/site-plan'
 import {logIn} from './account'
@@ -29,6 +30,7 @@ AFRAME.registerComponent('notifications', notificationsComponent)
 AFRAME.registerComponent('activity-feed', activityFeedComponent)
 AFRAME.registerComponent('proposals-list', proposalsListComponent)
 AFRAME.registerComponent('highlight', highlightComponent)
+AFRAME.registerComponent('building-edits', buildingEditsComponent)
 AFRAME.registerComponent('city-nav', cityNavComponent)
 AFRAME.registerComponent('site-plan', sitePlanComponent)
 

@@ -628,3 +628,58 @@
   background: rgba(255, 255, 255, 0.2);
   color: white;
 }
+
+/* Edit bar (building-edits.js): colour swatches and the height slider */
+#editColors {
+  flex-wrap: wrap;
+}
+
+#editBar .swatch {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  flex: none;
+}
+
+#editBar .swatch[aria-pressed='true'] {
+  border: 3px solid white;
+  box-shadow: 0 0 0 2px #5ac8fa;
+}
+
+/* "Its own colour": a diagonal line through white, like "no colour" in drawing apps */
+#editBar .swatch.original {
+  background: linear-gradient(135deg, white 45%, #d64541 45%, #d64541 55%, white 55%);
+}
+
+#editBar .swatch.picker {
+  position: relative;
+  overflow: hidden;
+  background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
+}
+
+#editBar .swatch.picker input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  cursor: pointer;
+}
+
+#editBar label[for='editHeight'] {
+  display: block;
+  text-align: center;
+  margin-bottom: 4px;
+}
+
+#editHeight {
+  display: block;
+  width: 100%;
+  margin: 0 0 14px;
+  padding: 0;
+  accent-color: #5ac8fa;
+  touch-action: none;
+}
