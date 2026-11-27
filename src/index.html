@@ -82,13 +82,17 @@
     <button type="button" data-view="common" aria-pressed="false">Common</button>
     <button type="button" data-view="both" aria-pressed="true">Both</button>
   </div>
-  <!-- Object menu and info panel (object-menu.js): title, byline, reason and buttons, filled
-       when it opens -->
-  <div id="objectMenu" class="sheet" hidden>
-    <h2></h2>
-    <p></p>
+  <!-- Info box for a placed object (object-menu.js), a popup over it: title, byline, reason,
+       reactions and comments, and the owner's buttons, filled when it opens -->
+  <div id="objectMenu" class="popup" hidden>
+    <header>
+      <h2></h2>
+      <button type="button" class="close" aria-label="Close">×</button>
+    </header>
+    <p class="byline"></p>
     <blockquote hidden></blockquote>
-    <!-- Reactions and comments on a published object (feedback.js) -->
+    <!-- Reactions and comments on a published proposal (feedback.js). It moves into whichever
+         popup is open: this one or the proposal bubble. -->
     <section id="feedback" hidden>
       <div id="reactionBar"></div>
       <p id="reactionSummary"></p>
@@ -99,7 +103,36 @@
         <button type="submit">Send</button>
       </form>
     </section>
-    <div></div>
+    <div class="actions"></div>
+  </div>
+  <!-- Replace bar (street-items.js): a proposed replacement for a street item or tree -->
+  <div id="itemBar" class="sheet" hidden>
+    <h2></h2>
+    <p id="itemMessage"></p>
+    <form id="itemForm">
+      <input id="itemText" type="text" placeholder="Replace with: a cherry tree"
+        maxlength="200" autocomplete="off" required>
+      <button type="submit">Replace</button>
+    </form>
+    <div>
+      <button id="itemRemove" type="button">Remove it</button>
+      <button id="itemPublish" type="button">Publish…</button>
+      <button id="itemReset" type="button">Reset</button>
+      <button id="itemDone" type="button">Done</button>
+    </div>
+  </div>
+  <!-- Proposal bubble (proposal-bubble.js): the proposals for one building or item, one card
+       each, over the place they are for -->
+  <div id="proposalBubble" class="popup" hidden>
+    <header>
+      <button type="button" class="prev" aria-label="Previous proposal">‹</button>
+      <span class="counter"></span>
+      <button type="button" class="next" aria-label="Next proposal">›</button>
+      <button type="button" class="close" aria-label="Close">×</button>
+    </header>
+    <div class="cards"></div>
+    <div class="feedback-slot"></div>
+    <div class="actions"></div>
   </div>
   <!-- Edit bar (building-edits.js): a proposed colour and height for an existing building -->
   <div id="editBar" class="sheet" hidden>
@@ -109,10 +142,14 @@
       <button type="button" class="swatch original" title="Its own colour" aria-label="Its own colour"></button>
       <label class="swatch picker" title="Any colour"><input id="editColorPicker" type="color" value="#e07a5f" aria-label="Any colour"></label>
     </div>
+    <!-- Facade materials; building-edits.js adds one button per material after "As built" -->
+    <div id="editTextures">
+      <button type="button" class="texture original"><span>As built</span></button>
+    </div>
     <label for="editHeight">Height: <output id="editHeightValue"></output></label>
     <input id="editHeight" type="range" step="0.5">
     <form id="editTextForm">
-      <input id="editText" type="text" placeholder="Or type: brick red, 3 floors taller"
+      <input id="editText" type="text" placeholder="Or type: terracotta, 3 floors taller"
         maxlength="200" autocomplete="off" required>
       <button type="submit">Apply</button>
     </form>
@@ -167,7 +204,8 @@
      bell for comments on your proposals, and activity-feed shows what happens in the common
      layer. proposals-list hides, solos or compares proposals, and highlight rings the object
      being looked at, and building-edits recolours and stretches buildings for proposed changes
-     to them. Buildings (photo textures) and the ground plan (flat colours) are unlit, so
+     to them, street-items swaps street furniture and trees for proposed replacements, and
+     proposal-bubble flips through the proposals for one place. Buildings (photo textures) and the ground plan (flat colours) are unlit, so
      only placed objects, trees and street furniture use the lights. -->
 <template id="sceneTemplate">
 <a-scene
@@ -183,6 +221,8 @@
   proposals-list
   highlight
   building-edits
+  street-items
+  proposal-bubble
   city-nav
   site-plan
   renderer="colorManagement: true; maxCanvasWidth: 1920; maxCanvasHeight: 1920"
@@ -209,7 +249,8 @@
   <a-entity id="siteFrame">
     <a-entity id="cityGround" gltf-model="assets/city/ground.glb"></a-entity>
     <a-entity id="cityBuildings" gltf-model="assets/city/buildings.glb"></a-entity>
-    <a-entity id="cityTrees" gltf-model="assets/city/trees.glb"></a-entity>
+    <!-- Built in the browser from trees.json (city/city-trees.js) -->
+    <a-entity id="cityTrees" city-trees="assets/city/trees.json"></a-entity>
     <a-entity id="cityStreet" gltf-model="assets/city/street.glb"></a-entity>
     <!-- What taps hit: an invisible, light copy of the ground surface (city-nav builds it). The
          ground plan itself has ~430,000 triangles, too many to test on every pointer move. -->

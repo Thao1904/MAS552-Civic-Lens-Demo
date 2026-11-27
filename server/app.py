@@ -3,6 +3,7 @@
 Run from the repo folder:  npm run api
 """
 
+import json
 import logging
 import re
 from uuid import UUID
@@ -91,14 +92,20 @@ class EditRequest(BaseModel):
     heightM: float = Field(gt=0, le=1000)
     builtHeightM: float = Field(gt=0, le=1000)
     color: str | None = Field(default=None, pattern=r"^#[0-9a-f]{6}$")
+    material: dict | None = None  # the current material's recipe, if the building shows one
 
 
 @app.post("/api/edit")
 async def edit(request: EditRequest) -> dict:
-    """Turn a description of a change to a building ("brick red, 3 floors taller") into its new
-    colour and height. "color" is a #rrggbb colour, or null for the building's own colour, and
-    is left out when the colour stays; "heightM" is null when the height stays."""
-    plan = await llm_router.plan_edit(request.prompt, request.heightM, request.builtHeightM, request.color)
+    """Turn a description of a change to a building ("terracotta, 3 floors taller") into its new
+    colour, material and height. "color" is a #rrggbb tint, or null for none, and is left out
+    when it stays. "texture" is a preset material's name, "custom" with its recipe in
+    "material", or null for the building's own facade, and is left out when it stays.
+    "heightM" is null when the height stays."""
+    if request.material is not None and len(json.dumps(request.material)) > 2000:
+        raise HTTPException(422, "Material recipe too large")
+    plan = await llm_router.plan_edit(
+        request.prompt, request.heightM, request.builtHeightM, request.color, request.material)
     if plan is None:
         raise HTTPException(503, "Describing changes needs the Anthropic key. Use the colours and the slider.")
     body = {
@@ -110,7 +117,40 @@ async def edit(request: EditRequest) -> dict:
         body["color"] = color
     elif plan.color_change == "original":
         body["color"] = None
+    texture = plan.texture.strip().lower()
+    if plan.texture_change == "preset" and texture in llm_router.TEXTURES:
+        body["texture"] = texture
+    elif plan.texture_change == "custom" and plan.material is not None:
+        body["texture"] = "custom"
+        body["material"] = llm_router.clean_material(plan.material)
+    elif plan.texture_change == "original":
+        body["texture"] = None
     return body
+
+
+class TreeRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=200)
+    replacing: str = Field(default="tree", max_length=40)  # e.g. "vase elm tree"
+    heightM: float = Field(gt=0, le=100)
+    crownWidthM: float = Field(gt=0, le=100)
+    current: dict | None = None  # the user's tree already proposed here, if any
+
+
+@app.post("/api/tree")
+async def tree(request: TreeRequest) -> dict:
+    """Turn a description of a tree ("a Japanese maple in autumn") into a recipe for the tree
+    generator (src/trees/tree-builder.js). "tree" is null when the description isn't a tree the
+    generator can make; the app then looks for a model instead."""
+    if request.current is not None and len(json.dumps(request.current)) > 2000:
+        raise HTTPException(422, "Tree recipe too large")
+    plan = await llm_router.plan_tree(
+        request.prompt, request.replacing, request.heightM, request.crownWidthM, request.current)
+    if plan is None:
+        raise HTTPException(503, "Describing trees needs the Anthropic key.")
+    if not plan.buildable:
+        return {"tree": None, "summary": plan.summary}
+    recipe = plan.model_dump(exclude={"buildable", "summary"})
+    return {"tree": recipe, "summary": plan.summary}
 
 
 @app.get("/api/supabase-config")

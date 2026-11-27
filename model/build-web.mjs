@@ -8,7 +8,8 @@
 //                     the buildings near you (city/texture-streamer.js)
 //     textures.json   which file is which building's (by material name), and its size
 //     ground.glb      the vector ground plan (flat-coloured layers from Rhino), Draco geometry
-//     trees.glb       trees on the site, GPU-instanced: one draw per tree part and colour
+//     trees.json      where each tree on the site stands, its type, size and colours (the app
+//                     builds the trees, src/city/city-trees.js)
 //     street.glb      street furniture on the site (lights, benches, ...), GPU-instanced
 //     walk.png        walk map, one pixel per CELL m: 0 walkable, 255 building, 128 outside the
 //                     boundary (rows go north to south, columns west to east)
@@ -23,8 +24,7 @@ import sharp from 'sharp'
 import draco3d from 'draco3dgltf'
 import {NodeIO} from '@gltf-transform/core'
 import {ALL_EXTENSIONS, KHRMaterialsUnlit} from '@gltf-transform/extensions'
-import {dedup, draco, flatten, instance, prune, simplify, weld} from '@gltf-transform/functions'
-import {MeshoptSimplifier} from 'meshoptimizer'
+import {dedup, draco, flatten, instance, prune, weld} from '@gltf-transform/functions'
 
 const SRC = 'model/source'
 const OUT = 'src/assets/city'
@@ -44,8 +44,6 @@ const JPEG_QUALITY = 85
 // Trees and street furniture: only what stands within this distance of the walk map's edge is
 // kept (the rest is never seen up close, and the trees alone are ~2.8 M triangles)
 const PROPS_MARGIN = 60
-// Tree meshes are simplified to this share of their triangles (phones draw every instance)
-const TREE_TRIANGLE_RATIO = 0.5
 // Starting point: Kendall/MIT station plaza, facing north
 const SPAWN = {lon: -71.0863, lat: 42.3624, yawDeg: 0}
 
@@ -435,25 +433,52 @@ const trianglesDrawn = (doc) => {
   return Math.round(total)
 }
 
-// Trees: ~11,000 mesh nodes (trunk and crown per tree) share 177 meshes. Instancing draws each
-// shared mesh once for all its copies, and simplifying the meshes cuts the triangles.
-// The trees are flat-shaded, stored with a normal per face, so no two triangles share a vertex
-// and the simplifier can't remove any. Dropping the normals lets the vertices weld; the app
-// shades the trees flat again (city-textures.js), the same faceted look.
-await MeshoptSimplifier.ready
-await trees.transform(dedup(), flatten())
-const treeCrop = cropToSite(trees)
-for (const mesh of trees.getRoot().listMeshes()) {
-  for (const prim of mesh.listPrimitives()) prim.setAttribute('NORMAL', null)
+// Trees: the source's crowns are procedural (Kendall Square Model scripts/tree-models.mjs), about
+// 8,000 triangles each, far too many to draw ~4,000 of on a phone. So the app builds them itself
+// with a copy of that generator (src/trees/), in three levels of detail by distance
+// (src/city/city-trees.js), and only each tree's placement goes here: trees.json, one row per
+// tree [x, y, z, yaw, type, crown form, variant, multi-stem, crown base, crown height, crown
+// width x, crown width z, trunk width, trunk height, leaf colour, bark colour], with the types,
+// forms and colours (linear RGB, as in the source materials) listed once.
+const treeData = {types: [], shapes: [], colors: [], trees: []}
+const indexOf = (list, value) => {
+  const key = JSON.stringify(value)
+  let i = list.findIndex(v => JSON.stringify(v) === key)
+  if (i < 0) i = list.push(value) - 1
+  return i
 }
-await trees.transform(
-  weld(),
-  simplify({simplifier: MeshoptSimplifier, ratio: TREE_TRIANGLE_RATIO, error: 0.05}),
-  instance({min: 2}),
-  prune(),
-)
-console.log(`trees: ${treeCrop.kept} meshes kept, ${treeCrop.dropped} off the site; ${trianglesDrawn(trees)} triangles drawn`)
-await io.write(`${OUT}/trees.glb`, trees)
+const round = (v, digits = 2) => Math.round(v * 10 ** digits) / 10 ** digits
+let treesDropped = 0
+for (const node of trees.getRoot().listNodes()) {
+  const crown = node.listChildren().find(child => child.getName().endsWith('_crown'))
+  const trunk = node.listChildren().find(child => child.getName().endsWith('_trunk'))
+  if (!crown || !trunk) continue
+  const [x, y, z] = node.getWorldTranslation()
+  if (x < X0 - PROPS_MARGIN || x > X1 + PROPS_MARGIN || z < Z0 - PROPS_MARGIN || z > Z1 + PROPS_MARGIN) {
+    treesDropped++
+    continue
+  }
+  // Crown mesh "<type>_<form>_v<variant>_s<shade>", trunk mesh "<type>_trunk[_multi_v<n>]"
+  const [, type, shape, variant] = crown.getMesh().getName().match(/^(Tree_[A-Za-z]+)_([A-Za-z]+)_v(\d+)_s\d+$/)
+  const multi = trunk.getMesh().getName().includes('multi') ? 1 : 0
+  const colorOf = (mesh, leaves) => {
+    const prim = mesh.listPrimitives().find(p => Boolean(p.getAttribute('COLOR_0')) === leaves)
+    return prim.getMaterial().getBaseColorFactor().slice(0, 3).map(v => round(v, 3))
+  }
+  const q = node.getRotation()
+  const crownScale = crown.getScale()
+  const trunkScale = trunk.getScale()
+  treeData.trees.push([
+    round(x), round(y), round(z), round(2 * Math.atan2(q[1], q[3]), 3),
+    indexOf(treeData.types, type), indexOf(treeData.shapes, shape), +variant - 1, multi,
+    round(crown.getTranslation()[1]), round(crownScale[1]), round(crownScale[0]), round(crownScale[2]),
+    round(trunkScale[0]), round(trunkScale[1]),
+    indexOf(treeData.colors, colorOf(crown.getMesh(), true)), indexOf(treeData.colors, colorOf(trunk.getMesh(), false)),
+  ])
+}
+fs.writeFileSync(`${OUT}/trees.json`, JSON.stringify(treeData))
+if (fs.existsSync(`${OUT}/trees.glb`)) fs.rmSync(`${OUT}/trees.glb`)
+console.log(`trees: ${treeData.trees.length} kept, ${treesDropped} off the site`)
 
 // Street furniture: ~1,900 elements share 168 meshes
 await street.transform(dedup(), flatten())

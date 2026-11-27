@@ -31,7 +31,7 @@ street furniture), copied to `model/source/`. When that project changes, copy it
 `KendallSquare_buildings.glb`, `KendallSquare_ground_vector_draped.glb`,
 `KendallSquare_trees.glb` and `KendallSquare_street.glb` from `output/` into `model/source/`
 and run `npm run build:city` (`model/build-web.mjs`). It writes the web files in
-`src/assets/city/` (~7 MB loaded at start, plus 13 MB of full-size building textures loaded as
+`src/assets/city/` (~6 MB loaded at start, plus 13 MB of full-size building textures loaded as
 you walk):
 
 - buildings and the ground plan, both Draco-compressed and unlit. Building textures come in two
@@ -40,8 +40,15 @@ you walk):
   for the buildings within ~160 m of the camera, nearest first, and gives them back beyond
   ~230 m, keeping at most 24 megapixels of them loaded (`src/city/texture-streamer.js`). Flying
   somewhere starts loading the destination's textures right away;
-- trees and street furniture within 60 m of the site, GPU-instanced (one draw per shared
-  model), with tree models simplified to half their triangles (~1.1 M triangles drawn);
+- street furniture within 60 m of the site, GPU-instanced (one draw per shared model);
+- the trees within 60 m of the site as data (`trees.json`, 0.3 MB: where each stands, its crown
+  form and variant, size and colours). The app builds them with a copy of the Kendall Square
+  Model's tree generator (`src/trees/`, from its `scripts/tree-models.mjs`), since a crown is
+  ~8,000 triangles and ~4,000 trees are too many for a phone: within 35 m of the camera a tree
+  has its full crown, out to 120 m a lighter one (~700 triangles), beyond that a few large
+  clumps (~150). Trees sharing a crown and level are one instanced mesh, coloured per tree; the
+  levels are reassigned every 0.4 s (~1 M triangles drawn; `src/city/city-trees.js`). If the
+  generator changes in that project, copy `tree-models.mjs` and `mesh-shapes.mjs` across too;
 - a walk map (`walk.png`, 0.5 m cells: buildings from the City footprints plus section cuts
   through the meshes), the site plan image (coloured like the ground plan), ground heights
   (the top ground layer, on a 5 m grid) and the start point (`city.json`).
@@ -68,6 +75,9 @@ Phone or laptop (A-Frame)               src/
                                           proposals-list.js  hide / solo / compare
                                           highlight.js       ring around an object
                                           building-edits.js  new colour / height for buildings
+                                          street-items.js    replace or remove furniture, trees
+                                          proposal-bubble.js flip through one place's proposals
+                                          trees/             builds a tree described in words
 Python backend (holds API keys)         server/
   1. LLM router → {source, query,         llm_router.py Claude Haiku (optional, see below)
                    height_m, label}
@@ -142,20 +152,61 @@ positions in meters in the model's frame), and everyone in the city sees changes
 **Long-press** (or **right-click**) a building to propose a new look for it. The building
 wiggles to show it is selected, and the edit bar opens (the "describe an object" box at the top
 hides until you are done). It previews every change live: tap a colour (or pick any colour, or
-"its own colour", the slashed swatch), and drag the **height slider** (in meters, 3 m up to
+"its own colour", the slashed swatch), tap a **facade material** (brick, glass, concrete, stone,
+timber, metal panels, green wall, or "As built"), and drag the **height slider** (in meters, 3 m up to
 three times the building's height, with the number of floors at ~3.5 m each). The bar's own
-text box takes a change in words: "sandstone, 2 floors taller" (the backend turns it into a
-colour and height with Claude, `POST /api/edit`). **Done** keeps the change private,
+text box takes a change in words: "terracotta with arched windows, 2 floors taller" (the
+backend turns it into a colour, material and height with Claude, `POST /api/edit`). A material
+that isn't one of the presets is designed as a recipe (wall pattern, colours, window shape,
+size and count, weathering) and appears as its own tile in the row. **Done** keeps the change private,
 **Publish…** proposes it, **Reset** goes back to the building as built.
 
 A change is a row in `objects` like a placed object (`kind = 'edit'`, the building's node name in
-`target`, its `color` and new `height_m`), so publishing, reactions, comments, the bell, the
+`target`, its `color`, `texture` (a preset's name, or `custom` with the recipe in `material`)
+and new `height_m`), so publishing, reactions, comments, the bell, the
 activity feed, the Proposals list (hide, solo, compare), flying to it and Mine / Common / Both
-all work for it. Long-pressing a changed building opens its proposal; others can **Propose a
-change** of their own. A building shows one change at a time: yours if you have one, else the
-latest published one (use Solo or Compare to see a particular one). Recolouring keeps the photo
-texture's light and dark detail; height stretches the building up from its base, windows
+all work for it. Long-pressing a changed building opens its proposal bubble (below). A building
+shows one change at a time: the one picked in the bubble, else yours if you have one, else the
+latest published one. Recolouring keeps the photo
+texture's light and dark detail. A material replaces the photo on the walls with a tile drawn in
+code from its recipe (`src/facade-textures.js`: individual bricks or boards, recessed windows
+with frames, sills and sky reflections), one per floor and window bay, repeated in world space
+so a taller building gets more floors. The shader adds weathering, blinds that differ from window
+to window and light that differs from wall to wall. Roofs keep their photo, and a colour tints
+the material. Height stretches the building up from its base, windows
 included, and moves its rooftop pieces with the roof (`src/building-edits.js`).
+
+#### Replacing street furniture and trees
+
+**Long-press** (or **right-click**) a bench, streetlight, park light, hydrant, bike rack, bin,
+utility pole or tree (bus shelters and subway headhouses stay as they are). It wiggles, and the
+replace bar opens: describe what should stand there instead ("a cherry tree", "a picnic table"),
+and the model (from the library, or generated) stands in the item's place, turned the same way;
+or **Remove it**. The original disappears wherever the proposal shows. **Done** keeps it private,
+**Publish…** proposes it, **Reset** withdraws it. A press that just misses picks the nearest item
+within 1.5 m.
+
+A **tree** described in words is designed, not looked up: Claude turns the description into a
+recipe (crown form, height and width, leaf, bark and blossom colours, stems, density; `POST
+/api/tree`), and the app builds it with the same generator as the Kendall Square Model's own
+trees (`src/trees/`, copied from that project's `scripts/tree-models.mjs`), so it is one tree, in
+the same style, in about two seconds. "A Yoshino cherry in full bloom", "a red Japanese maple in
+autumn", "a big London plane"; then "make it taller" changes it. Only what the generator can't
+make (a palm, a planter) falls back to a model. The recipe is saved in the row (`texture =
+'tree'`, the recipe in `material`). Street furniture always uses a model.
+
+A replacement is an edit row like a building change, its `target` the item's key
+(`item:<kind>@<x>,<z>`; the city model draws items as batches, so an item is the parts of one
+kind at one spot), its `model_url` the new model, or a tree recipe, or neither for a removal (`src/street-items.js`).
+
+#### Proposal bubble
+
+Long-pressing a building or item that has proposals in view opens a speech bubble over it with
+one card per proposal (yours first, then the most liked, then the newest). Swipe (or use the
+arrows) and the place shows the card in view, so ideas for the same spot can be compared where
+they stand; **×** closes it and the place keeps showing the one you were on. Tapping a card opens
+its info panel (reactions, comments, the owner's buttons); the last card proposes your own, or
+changes yours (`src/proposal-bubble.js`).
 
 Row-level security in the database lets only owners change or delete objects.
 
@@ -165,7 +216,8 @@ Row-level security in the database lets only owners change or delete objects.
    `schema.sql` (objects table, security rules, live updates, the public `models` bucket),
    `accounts.sql` (profiles), `proposals.sql` (label, reason and publish time),
    `feedback.sql` (reactions and comments), `notifications.sql`, `activity.sql`,
-   `hidden.sql` (personal hiding), then `edits.sql` (changes to buildings).
+   `hidden.sql` (personal hiding), `edits.sql` (changes to buildings), `textures.sql`
+   (facade materials), then `materials.sql` (materials described in words).
 2. In Authentication → Sign In / Providers, enable **Allow anonymous sign-ins**, and under
    Email turn **off** "Confirm email" (usernames sign in with made-up addresses).
 3. Put the project settings in `secrets/Supabase Settings.txt` (see below).

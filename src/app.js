@@ -15,7 +15,10 @@ import {activityFeedComponent} from './activity-feed'
 import {proposalsListComponent} from './proposals-list'
 import {highlightComponent} from './highlight'
 import {buildingEditsComponent} from './building-edits'
+import {streetItemsComponent} from './street-items'
+import {proposalBubbleComponent} from './proposal-bubble'
 import {cityNavComponent} from './city/city-nav'
+import {cityTreesComponent} from './city/city-trees'
 import {sitePlanComponent} from './city/site-plan'
 import {logIn} from './account'
 
@@ -31,7 +34,10 @@ AFRAME.registerComponent('activity-feed', activityFeedComponent)
 AFRAME.registerComponent('proposals-list', proposalsListComponent)
 AFRAME.registerComponent('highlight', highlightComponent)
 AFRAME.registerComponent('building-edits', buildingEditsComponent)
+AFRAME.registerComponent('street-items', streetItemsComponent)
+AFRAME.registerComponent('proposal-bubble', proposalBubbleComponent)
 AFRAME.registerComponent('city-nav', cityNavComponent)
+AFRAME.registerComponent('city-trees', cityTreesComponent)
 AFRAME.registerComponent('site-plan', sitePlanComponent)
 
 // Sign in first (entry screen or saved session), then start the scene. The bundle runs before

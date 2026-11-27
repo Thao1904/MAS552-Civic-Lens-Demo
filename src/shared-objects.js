@@ -9,7 +9,14 @@
 // object; row-level security enforces this as well.
 //
 // A proposed change to an existing building (kind 'edit', building-edits.js) is a row here too, so
-// it is published, hidden, soloed and flown to the same way; it has no model of its own.
+// it is published, hidden, soloed and flown to the same way; it has no model of its own. So is a
+// proposed replacement for a street item or tree (kind 'edit', street-items.js): its target is
+// the item's key ('item:…'), and its model stands in the item's place: a model file, or a tree
+// built from a recipe (texture 'tree', the recipe in material; trees/tree-builder.js), or
+// nothing (a proposal to remove the item).
+//
+// Each building or item shows one of its proposals at a time (shownFor): the one picked in the
+// proposal bubble, else the user's own, else the latest published, among those the view shows.
 //
 // What this phone shows: the Mine / Common / Both view, minus proposals the user hid (saved in
 // hidden_objects, so it follows their account), unless the proposals list is showing only some
@@ -17,6 +24,7 @@
 
 import {account} from './account'
 import {SITE} from './config/site'
+import {buildTree} from './trees/tree-builder'
 
 const SAVE_INTERVAL_MS = 150  // while dragging, other phones see the move at most this often
 const PRIVATE_OPACITY = 0.55  // private objects are see-through, so it's clear they aren't shared
@@ -36,6 +44,7 @@ export const sharedObjectsComponent = {
     this.view = 'both'
     this.hiddenIds = new Set()  // proposals this user hid
     this.only = null            // ids shown while soloing or comparing, else null
+    this.chosen = new Map()     // building or item → the proposal id picked to show there
     this.lastSave = 0
     this.saves = Promise.resolve()  // updates run one at a time, so the last position wins
     // The scene starts only after sign-in (app.js), so the client and user are ready
@@ -193,10 +202,44 @@ export const sharedObjectsComponent = {
     this.remove(entry.row.id)
   },
 
+  // The proposals for a building or street item that the current view shows
+  proposalsFor(target) {
+    return [...this.objects.values()].filter(({row, shown}) => row.kind === 'edit' && row.target === target && shown)
+  },
+
+  // The one proposal a building or item shows: the one picked in the bubble, else the user's own
+  // (latest), else the latest published
+  shownFor(target) {
+    const proposals = this.proposalsFor(target)
+    const picked = proposals.find(entry => entry.row.id === this.chosen.get(target))
+    if (picked) return picked
+    const rank = entry => [this.isMine(entry.row) ? 1 : 0, entry.row.published_at || entry.row.created_at]
+    let best = null
+    for (const entry of proposals) {
+      const [mine, time] = rank(entry)
+      const [bestMine, bestTime] = best ? rank(best) : [-1, '']
+      if (mine > bestMine || (mine === bestMine && time > bestTime)) best = entry
+    }
+    return best
+  },
+
+  // Shows this proposal at its building or item
+  choose(target, entry) {
+    this.chosen.set(target, entry.row.id)
+    this.refreshTarget(target)
+  },
+
+  // Redraws a building or street item for its proposals
+  refreshTarget(target) {
+    if (isItem(target)) this.el.components['street-items'].refresh(target)
+    else this.el.components['building-edits'].refresh(target)
+  },
+
   // Creates or updates the entity for a row
   upsert(row) {
     if (row.kind === 'edit') {
-      this.upsertEdit(row)
+      if (isItem(row.target)) this.upsertReplacement(row)
+      else this.upsertEdit(row)
       return
     }
     const known = this.objects.get(row.id)
@@ -277,6 +320,58 @@ export const sharedObjectsComponent = {
     this.el.emit('object-added', {entry})
   },
 
+  // A replacement for a street item or tree stands where the item stands, turned the same way,
+  // and can't be moved. Without a model (a proposal to remove the item) it holds an invisible box
+  // the item's size, so the highlight ring and flying to it work.
+  upsertReplacement(row) {
+    const known = this.objects.get(row.id)
+    const entry = known || {row, el: document.createElement('a-entity'), loaded: false, shown: false}
+    const described = known && ['layer', 'label', 'reason'].some(key => known.row[key] !== row[key])
+    const newModel = !known || known.row.model_url !== row.model_url ||
+      JSON.stringify(known.row.material) !== JSON.stringify(row.material)
+    entry.row = row
+    const {el} = entry
+    setTransform(el, row, this.groundY())
+    if (newModel) {
+      entry.loaded = false
+      entry.scale = 1
+      el.removeAttribute('gltf-model')
+      el.removeObject3D('proxy')
+      el.removeObject3D('mesh')
+      el.object3D.scale.set(1, 1, 1)
+      if (row.model_url) {
+        el.setAttribute('gltf-model', row.model_url)
+      } else if (row.texture === 'tree') {
+        el.setObject3D('mesh', buildTree(row.material))
+        entry.loaded = true
+      } else {
+        el.setObject3D('proxy', this.el.components['street-items'].proxy(row.target))
+        entry.loaded = true
+      }
+    }
+    if (known) {
+      if (described) this.el.emit('object-described', {entry})
+      this.show(entry)
+      return
+    }
+    el.dataset.objectId = row.id
+    el.object3D.visible = false
+    el.addEventListener('model-loaded', () => {
+      entry.scale = normalize(el, entry.row.upright, entry.row.height_m)
+      ownMaterials(el)
+      el.object3D.scale.setScalar(entry.scale)
+      entry.loaded = true
+      this.show(entry)
+    })
+    el.addEventListener('model-error', () => {
+      this.status.textContent = `Could not load the model for "${entry.row.prompt}"`
+    })
+    this.objects.set(row.id, entry)
+    this.frame.appendChild(el)
+    this.show(entry)
+    this.el.emit('object-added', {entry})
+  },
+
   remove(id) {
     const entry = this.objects.get(id)
     if (!entry) return
@@ -285,7 +380,7 @@ export const sharedObjectsComponent = {
     this.el.emit('object-removed', {entry})
     entry.el.remove()
     this.objects.delete(id)
-    if (entry.row.kind === 'edit') this.el.components['building-edits'].refresh(entry.row.target)
+    if (entry.row.kind === 'edit') this.refreshTarget(entry.row.target)
   },
 
   // Applies the current view and the private look to a loaded object
@@ -298,7 +393,12 @@ export const sharedObjectsComponent = {
     entry.shown = visible
     el.object3D.visible = visible
     if (row.kind === 'edit') {
-      this.el.components['building-edits'].refresh(row.target)
+      // The building or item shows one of its proposals; street-items also decides which
+      // replacement models are visible and tappable
+      if (isItem(row.target) && el.getObject3D('mesh')) {
+        setOpacity(el, row.layer === 'private' ? PRIVATE_OPACITY : 1)
+      }
+      this.refreshTarget(row.target)
       return
     }
     // The camera's raycaster only targets .cantap, so hidden objects can't be tapped
@@ -322,6 +422,8 @@ export const sharedObjectsComponent = {
     this.objects.forEach(entry => this.show(entry))
   },
 }
+
+const isItem = target => target.startsWith('item:')
 
 // Objects stand on the ground as it is now: placing only ever puts them on the ground, and the
 // saved height goes stale whenever the city model's ground changes (as when it was moved up to

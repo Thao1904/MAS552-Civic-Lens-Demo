@@ -131,9 +131,20 @@
   overflow-wrap: anywhere;
 }
 
-/* Reactions and comments in the info panel */
+/* Reactions and comments, in the info box or the proposal bubble */
+#feedback:not([hidden]) {
+  margin-top: 10px;
+}
+
+#reactionBar {
+  display: flex;
+  gap: 6px;
+}
+
 #reactionBar button {
-  padding: 8px 14px;
+  flex: 1;
+  padding: 6px 0;
+  font-size: 15px;
   background: rgba(255, 255, 255, 0.2);
 }
 
@@ -142,12 +153,13 @@
 }
 
 #reactionSummary {
-  font-size: 14px;
+  margin: 6px 0 4px;
+  font-size: 13px;
   opacity: 0.8;
 }
 
 #commentList {
-  max-height: 30vh;
+  max-height: 22vh;
   overflow-y: auto;
   margin: 0 0 12px;
   padding: 0;
@@ -156,7 +168,7 @@
 }
 
 #commentList li {
-  padding: 8px 0;
+  padding: 6px 0;
   border-top: 1px solid rgba(255, 255, 255, 0.15);
   font-size: 14px;
 }
@@ -166,8 +178,8 @@
 }
 
 #commentList p {
-  margin: 4px 0;
-  font-size: 16px;
+  margin: 2px 0;
+  font-size: 15px;
   overflow-wrap: anywhere;
 }
 
@@ -213,6 +225,8 @@
 
 .sheet button,
 .sheet input,
+.popup button,
+.popup input,
 #entryScreen button,
 #entryScreen input {
   font: inherit;
@@ -229,6 +243,7 @@
 }
 
 .sheet button,
+.popup button,
 #entryScreen button {
   background: #5ac8fa;
   color: white;
@@ -669,6 +684,48 @@
   cursor: pointer;
 }
 
+/* Facade materials: a row of tiles that scrolls sideways on a phone */
+#editTextures {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 3px;
+  margin: 0 -3px 10px;
+}
+
+#editBar .texture {
+  position: relative;
+  flex: none;
+  width: 58px;
+  height: 50px;
+  padding: 0;
+  border-radius: 10px;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  background-color: #555;
+  background-size: cover;
+  overflow: hidden;
+}
+
+#editBar .texture span {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 1px 0;
+  font-size: 10px;
+  line-height: 1.3;
+  background: rgba(0, 0, 0, 0.55);
+  color: white;
+}
+
+#editBar .texture.original {
+  background: linear-gradient(135deg, #8a8f96, #c9ccd0);
+}
+
+#editBar .texture[aria-pressed='true'] {
+  border: 3px solid white;
+  box-shadow: 0 0 0 2px #5ac8fa;
+}
+
 #editBar label[for='editHeight'] {
   display: block;
   text-align: center;
@@ -682,4 +739,184 @@
   padding: 0;
   accent-color: #5ac8fa;
   touch-action: none;
+}
+
+/* Proposal bubble (proposal-bubble.js): floats over the building or item it is for, its tail
+   pointing down at it. One card per proposal, swiped sideways. */
+.popup:not([hidden]) {
+  pointer-events: auto;
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: min(320px, calc(100vw - 32px));
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  text-align: left;
+  padding: 8px;
+  border-radius: 16px;
+  background: rgba(20, 20, 20, 0.92);
+  color: white;
+  text-shadow: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  z-index: 5;
+}
+
+.popup::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--tail, 50%) - 9px);
+  bottom: -9px;
+  border: 9px solid transparent;
+  border-bottom: none;
+  border-top-color: rgba(20, 20, 20, 0.92);
+}
+
+.popup.no-tail::after {
+  display: none;
+}
+
+.popup header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+#proposalBubble header .counter {
+  flex: 1;
+  text-align: center;
+  font-size: 14px;
+  opacity: 0.85;
+}
+
+.popup header button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.15);
+  color: white;
+  font-size: 20px;
+  line-height: 1;
+}
+
+#proposalBubble header button:disabled {
+  opacity: 0.3;
+}
+
+#proposalBubble .cards {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+#proposalBubble .cards::-webkit-scrollbar {
+  display: none;
+}
+
+#proposalBubble .card {
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 78px;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.1);
+  color: white;
+  font: inherit;
+  text-align: left;
+}
+
+#proposalBubble .card strong {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+#proposalBubble .card span {
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+#proposalBubble .card.own {
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  background: rgba(90, 200, 250, 0.25);
+}
+
+/* The info box of a placed object: its title next to the close button */
+#objectMenu header {
+  align-items: flex-start;
+}
+
+#objectMenu h2 {
+  flex: 1;
+  margin: 4px 0 2px 4px;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+#objectMenu .byline {
+  margin: 0 0 0 4px;
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+#objectMenu blockquote {
+  margin: 8px 4px 0;
+  padding-left: 8px;
+  border-left: 3px solid #5ac8fa;
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
+#objectMenu #feedback,
+#objectMenu .actions {
+  margin-left: 4px;
+  margin-right: 4px;
+}
+
+#commentForm {
+  display: flex;
+  gap: 6px;
+}
+
+#commentForm input {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;  /* 16 px stops iOS zooming in on focus */
+  padding: 8px 12px;
+}
+
+#commentForm button {
+  padding: 8px 12px;
+}
+
+/* The owner's buttons under a popup */
+.popup .actions:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.popup .actions button {
+  flex: 1;
+  padding: 8px 0;
+  font-size: 15px;
+}
+
+#proposalBubble .card em {
+  margin-top: 4px;
+  font-size: 14px;
+  opacity: 0.9;
+  overflow-wrap: anywhere;
 }
