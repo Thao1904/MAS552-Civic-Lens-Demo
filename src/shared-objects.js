@@ -58,9 +58,53 @@ export const sharedObjectsComponent = {
     }, {once: true})
 
     this.viewToggle = document.getElementById('viewToggle')
-    this.viewToggle.addEventListener('click', ({target}) => {
-      if (target.dataset.view) this.setView(target.dataset.view)
+    this.setUpViewSwitch()
+  },
+
+  // The Mine / Common / Both switch: tap a side, or hold the thumb and slide it, like a phone's
+  // segmented control. It snaps to the nearest one on release.
+  setUpViewSwitch() {
+    const toggle = this.viewToggle
+    const thumb = toggle.querySelector('.thumb')
+    const buttons = [...toggle.querySelectorAll('button')]
+    let drag = null
+    const indexAt = (clientX) => {
+      const rect = toggle.getBoundingClientRect()
+      const t = (clientX - rect.left) / rect.width
+      return Math.min(buttons.length - 1, Math.max(0, Math.floor(t * buttons.length)))
+    }
+    toggle.addEventListener('pointerdown', (event) => {
+      event.preventDefault()
+      toggle.setPointerCapture(event.pointerId)
+      const start = buttons.findIndex(button => button.dataset.view === this.view)
+      drag = {pointerId: event.pointerId, x: event.clientX, start, moved: false}
     })
+    toggle.addEventListener('pointermove', (event) => {
+      if (!drag || event.pointerId !== drag.pointerId) return
+      const dx = event.clientX - drag.x
+      if (!drag.moved && Math.abs(dx) < 6) return
+      drag.moved = true
+      // The thumb follows the finger, kept inside the switch
+      const width = thumb.offsetWidth
+      const max = width * (buttons.length - 1)
+      const x = Math.min(max, Math.max(0, drag.start * width + dx))
+      toggle.classList.add('dragging')
+      drag.pos = x
+      thumb.style.transform = `translateX(${x}px)`
+      const near = Math.round(x / width)
+      buttons.forEach((button, i) => button.classList.toggle('near', i === near))
+    })
+    const end = (event) => {
+      if (!drag || event.pointerId !== drag.pointerId) return
+      const index = drag.moved ? Math.round(drag.pos / thumb.offsetWidth) : indexAt(event.clientX)
+      drag = null
+      toggle.classList.remove('dragging')
+      thumb.style.transform = ''
+      buttons.forEach(button => button.classList.remove('near'))
+      if (event.type === 'pointerup') this.setView(buttons[index].dataset.view)
+    }
+    toggle.addEventListener('pointerup', end)
+    toggle.addEventListener('pointercancel', end)
   },
 
   // Loads this site's objects (row-level security returns common ones plus this user's private
@@ -411,9 +455,9 @@ export const sharedObjectsComponent = {
 
   setView(view) {
     this.view = view
-    for (const button of this.viewToggle.children) {
-      button.setAttribute('aria-pressed', button.dataset.view === view)
-    }
+    const buttons = [...this.viewToggle.querySelectorAll('button')]
+    buttons.forEach(button => button.setAttribute('aria-pressed', button.dataset.view === view))
+    this.viewToggle.style.setProperty('--index', buttons.findIndex(button => button.dataset.view === view))
     this.showAll()
     this.el.emit('view-changed', {view})
   },

@@ -183,18 +183,19 @@ const logOut = async () => {
   window.location.reload()  // back to the entry screen with a fresh scene
 }
 
-// The username button (top right) and its sheet: log out, and for guests, keep their objects
-// under a username
+// The profile chip (top left) and its menu: who you are, log out, and for guests, keep their
+// objects under a username. notifications.js puts the notifications in the same menu.
 const initAccountSheet = () => {
-  const button = document.getElementById('accountButton')
-  const sheet = document.getElementById('accountSheet')
-  const info = sheet.querySelector('p')
+  const button = document.getElementById('profileButton')
+  const menu = document.getElementById('profileMenu')
+  const info = document.getElementById('accountInfo')
   const claimForm = document.getElementById('claimForm')
   const claimInput = document.getElementById('claimUsername')
 
   const render = () => {
     const {username, is_guest: isGuest} = account.profile
-    button.textContent = username
+    button.querySelector('.name').textContent = username
+    button.querySelector('.avatar').textContent = username.replace(/^guest-/i, '').charAt(0).toUpperCase()
     info.textContent = isGuest
       ? `You're ${username}, a guest. Pick a username to keep your objects and use them on other devices.`
       : `Signed in as ${username}. Type this username on another device to use your objects there.`
@@ -203,8 +204,17 @@ const initAccountSheet = () => {
   render()
   button.hidden = false
 
-  button.addEventListener('click', () => { sheet.hidden = false })
-  document.getElementById('closeAccount').addEventListener('click', () => { sheet.hidden = true })
+  button.addEventListener('click', () => {
+    menu.hidden = !menu.hidden
+    button.setAttribute('aria-expanded', !menu.hidden)
+  })
+  // A tap anywhere else closes it
+  window.addEventListener('pointerdown', ({target}) => {
+    if (!menu.hidden && !menu.contains(target) && !button.contains(target)) {
+      menu.hidden = true
+      button.setAttribute('aria-expanded', false)
+    }
+  }, true)
   document.getElementById('logOut').addEventListener('click', logOut)
   // city-nav walks on WASD/arrow keys on window; keep typing from moving the camera
   for (const type of ['keydown', 'keyup']) {

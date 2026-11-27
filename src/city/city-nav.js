@@ -5,7 +5,7 @@
 //                 look around
 //   laptop        W/S or ↑/↓ walk, A/D step sideways, ←/→ turn, Shift runs, drag to look
 //   Buildings (walk map, see city-data.js) stop you, and so does the site boundary.
-// Bird's-eye (button under the site plan, or B)
+// Bird's-eye (the round button next to the joystick, or B)
 //   One finger or the mouse drags the map, two fingers pinch to zoom and twist to turn, the
 //   mouse wheel zooms, the joystick or keys pan. "Walk here" drops you back at street level in
 //   the middle of the view.
@@ -108,7 +108,7 @@ const ease = t => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2)
 
 // A pin that shows where you are while looking from above
 const buildMarker = () => {
-  const material = new THREE.MeshBasicMaterial({color: '#5ac8fa'})
+  const material = new THREE.MeshBasicMaterial({color: '#4ea8ff'})
   const group = new THREE.Group()
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 3, 8), material)
   stem.position.y = 1.5
@@ -478,7 +478,9 @@ export const cityNavComponent = {
       this.marker.visible = false
       this.startTransition(this.walkPose(), VIEWS.walk)
     }
-    this.birdButton.textContent = this.mode === 'bird' ? 'Walk here' : "Bird's-eye"
+    this.birdButton.dataset.mode = this.mode
+    this.birdButton.setAttribute('aria-label', this.mode === 'bird' ? 'Walk here' : "Bird's-eye view")
+    this.birdButton.title = this.birdButton.getAttribute('aria-label')
     this.el.emit('nav-mode-changed', {mode: this.mode})
   },
 

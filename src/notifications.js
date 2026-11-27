@@ -1,6 +1,6 @@
-// Notifications for proposers (supabase/notifications.sql): the bell (top right) counts unread
-// ones, including those from while the user was away, and a toast announces new ones live.
-// Opening the list marks them read; tapping one flies to that proposal and opens its info panel.
+// Notifications for proposers (supabase/notifications.sql): a badge on the profile chip (top
+// left) counts unread ones, including those from while the user was away, and a toast announces
+// new ones live. The list is in the profile menu; opening it marks them read; tapping one flies to that proposal and opens its info panel.
 // Only comments on proposals at this site count (the AR demo, on the demo1.0 branch, used
 // another site in the same database).
 
@@ -13,15 +13,15 @@ const LIST_SIZE = 20
 
 export const notificationsComponent = {
   init() {
-    this.bell = document.getElementById('bellButton')
+    this.bell = document.getElementById('profileButton')
     this.count = document.getElementById('bellCount')
-    this.sheet = document.getElementById('notificationSheet')
+    this.sheet = document.getElementById('profileMenu')
     this.list = document.getElementById('notificationList')
     this.items = []  // newest first: notification rows, plus `label` when the query joins it
 
-    this.bell.addEventListener('click', () => this.openList())
-    document.getElementById('closeNotifications').addEventListener('click', () => {
-      this.sheet.hidden = true
+    // account.js opens and closes the menu; this runs after it
+    this.bell.addEventListener('click', () => {
+      if (!this.sheet.hidden) this.openList()
     })
 
     this.load().catch(err => toast(`Could not load notifications: ${err.message}`))
@@ -44,7 +44,6 @@ export const notificationsComponent = {
       .limit(LIST_SIZE)
     if (error) throw error
     this.items = data.map(({objects, ...row}) => ({...row, label: objects && (objects.label || objects.prompt)}))
-    this.bell.hidden = false
     this.render()
   },
 
@@ -74,7 +73,6 @@ export const notificationsComponent = {
   // Shows the list and marks everything in it read (unread ones stay highlighted until it closes)
   async openList() {
     this.renderList()
-    this.sheet.hidden = false
     const unread = this.items.filter(item => !item.read_at)
     if (!unread.length) return
     const readAt = new Date().toISOString()
@@ -92,7 +90,7 @@ export const notificationsComponent = {
     const unread = this.items.filter(item => !item.read_at).length
     this.count.textContent = unread
     this.count.hidden = !unread
-    this.bell.setAttribute('aria-label', `Notifications, ${unread} unread`)
+    this.bell.setAttribute('aria-label', `Profile and notifications, ${unread} unread`)
   },
 
   renderList() {

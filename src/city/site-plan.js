@@ -5,7 +5,7 @@
 
 const MINI_SPAN_M = 200        // meters across the small map
 const REDRAW_MS = 100
-const COLORS = {you: '#ff5a4f', common: '#5ac8fa', private: '#ffffff'}
+const COLORS = {you: '#ff5a4f', common: '#4ea8ff', private: '#ffffff'}
 
 export const sitePlanComponent = {
   init() {

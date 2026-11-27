@@ -5,6 +5,7 @@
 import {api} from './api'
 
 const POLL_INTERVAL_MS = 2000
+const STATUS_MS = 5000  // a status message shows under the prompt this long, then fades
 const JOB_TIMEOUT_MS = 5 * 60 * 1000  // generation usually takes one to two minutes
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -51,6 +52,14 @@ export const promptUiComponent = {
     this.input = document.getElementById('promptInput')
     this.button = form.querySelector('button')
     this.status = document.getElementById('status')
+    // Any message put in the status line (from here, tap-place or shared-objects) shows briefly
+    // under the prompt; a new one restarts the timer
+    let fade = null
+    new MutationObserver(() => {
+      clearTimeout(fade)
+      this.status.classList.toggle('shown', Boolean(this.status.textContent))
+      fade = setTimeout(() => this.status.classList.remove('shown'), STATUS_MS)
+    }).observe(this.status, {childList: true, characterData: true, subtree: true})
     this.credit = document.getElementById('credit')
 
     // city-nav walks on WASD/arrow keys on window. Keep typing in the text box from moving the
@@ -68,10 +77,9 @@ export const promptUiComponent = {
       form.hidden = Boolean(target)
     })
 
-    // The form starts hidden while the city loads
+    // The form starts hidden while the city loads; its placeholder says what to do
     this.el.addEventListener('city-ready', () => {
       form.hidden = false
-      this.status.textContent = 'Describe an object, then tap the ground to place it'
     }, {once: true})
   },
 

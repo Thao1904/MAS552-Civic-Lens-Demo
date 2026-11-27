@@ -3,14 +3,14 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 
   <title>Civic Lens Demo</title>
   <meta name="description" content="Walk around Kendall Square and propose changes to the streetscape.">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Tektur:wght@400;500;600&display=swap" rel="stylesheet">
   <script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/aframe@1.5.0/dist/aframe-v1.5.0.min.js"></script>
 </head>
 
@@ -30,10 +30,22 @@
 
 <div class="over">
   <span id="toast"></span>
-  <!-- Opens the account sheet; shows the username once signed in -->
-  <button id="accountButton" type="button" hidden></button>
-  <!-- Notifications (notifications.js): the bell with its unread count, and the list -->
-  <button id="bellButton" type="button" hidden>🔔<span id="bellCount" hidden></span></button>
+  <!-- Profile chip, top left (account.js): avatar, username and the unread count
+       (notifications.js). It opens the profile menu: account, notifications, log out. -->
+  <button id="profileButton" type="button" hidden aria-haspopup="true">
+    <span class="avatar"></span><span class="name"></span><span id="bellCount" hidden></span>
+  </button>
+  <div id="profileMenu" hidden>
+    <p id="accountInfo"></p>
+    <form id="claimForm" hidden>
+      <input id="claimUsername" type="text" placeholder="Username" maxlength="24"
+        autocomplete="off" autocapitalize="none" spellcheck="false" required>
+      <button type="submit">Keep</button>
+    </form>
+    <h3>Notifications</h3>
+    <ol id="notificationList"></ol>
+    <button id="logOut" type="button">Log out</button>
+  </div>
   <!-- Shown once the city has loaded -->
   <form id="promptForm" hidden>
     <input id="promptInput" type="text" placeholder="Describe an object, e.g. a park bench"
@@ -48,7 +60,11 @@
   <div id="cityLoading" hidden><p>Loading Kendall Square…</p><progress max="1" value="0"></progress></div>
   <div id="joystick" hidden><div></div></div>
   <canvas id="miniMap" hidden aria-label="Site plan: tap to open"></canvas>
-  <button id="birdButton" type="button" hidden>Bird's-eye</button>
+  <!-- Switches between walking and the view from above; city-nav sets data-mode -->
+  <button id="birdButton" type="button" hidden data-mode="walk" aria-label="Bird's-eye view">
+    <svg class="to-bird" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg>
+    <svg class="to-walk" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.5" r="2"/><path d="m9 21 2-6-2-3 1-4h4l2 4h3"/><path d="m13 15 2 6"/><path d="M10 8 7 11"/></svg>
+  </button>
   <div id="sitePlanSheet" hidden>
     <p>Tap a spot to go there</p>
     <canvas id="sitePlanCanvas"></canvas>
@@ -78,6 +94,7 @@
   <div id="focusBar" hidden></div>
   <!-- Which layer to show; appears once the shared objects have loaded -->
   <div id="viewToggle" hidden>
+    <span class="thumb"></span>
     <button type="button" data-view="mine" aria-pressed="false">Mine</button>
     <button type="button" data-view="common" aria-pressed="false">Common</button>
     <button type="button" data-view="both" aria-pressed="true">Both</button>
@@ -172,24 +189,6 @@
       <button id="cancelPublish" type="button">Cancel</button>
     </div>
   </form>
-  <div id="notificationSheet" class="sheet" hidden>
-    <h2>Notifications</h2>
-    <ol id="notificationList"></ol>
-    <div><button id="closeNotifications" type="button">Close</button></div>
-  </div>
-  <!-- Account sheet (account.js) -->
-  <div id="accountSheet" class="sheet" hidden>
-    <p></p>
-    <form id="claimForm" hidden>
-      <input id="claimUsername" type="text" placeholder="Username" maxlength="24"
-        autocomplete="off" autocapitalize="none" spellcheck="false" required>
-      <button type="submit">Keep my objects</button>
-    </form>
-    <div>
-      <button id="logOut" type="button">Log out</button>
-      <button id="closeAccount" type="button">Close</button>
-    </div>
-  </div>
 </div>
 
 <!-- The scene, added from this template once the user is signed in (app.js).

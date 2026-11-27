@@ -16,10 +16,10 @@ branch.)
 - **Site plan** (top right): a north-up map around you with your heading and the objects you
   can see (blue: proposals, white: your private ones). Tap it for the whole plan, then tap a
   spot to go there.
-- **Bird's-eye** (under the site plan, or B): look down on the site. Drag to move, pinch or
+- **Bird's-eye** (the round button next to the joystick, or B): look down on the site. Drag to move, pinch or
   scroll to zoom, twist two fingers to turn. **Walk here** lands you back at street level in
   the middle of the view. You can place and edit objects from above too.
-- **Flying to proposals:** tapping a proposal in the Proposals list, the bell or the activity
+- **Flying to proposals:** tapping a proposal in the Proposals list, your notifications or the activity
   feed flies you there: you land a few meters away, facing it with no building in between,
   arcing over the buildings on long hops. From above, the view centers and zooms on it.
 - A drag is never a tap, so looking around doesn't place objects, and the ground behind a
@@ -70,7 +70,7 @@ Phone or laptop (A-Frame)               src/
                                           object-menu.js     info panel, publish / delete
                                           publish-sheet.js   a proposal's label and reason
                                           feedback.js        reactions and comments
-                                          notifications.js   the bell for comments on yours
+                                          notifications.js   notifications of comments on yours
                                           activity-feed.js   common-layer events
                                           proposals-list.js  hide / solo / compare
                                           highlight.js       ring around an object
@@ -108,7 +108,7 @@ a random name such as `Guest-Heron-42`. Usernames are 3–24 letters, numbers, `
 session is kept in the browser, so a returning phone skips the screen; typing the same username
 on another device brings up the same objects.
 
-The name button (top right) opens the account sheet: guests can **keep their objects** under a
+Your profile chip (top left) opens the profile menu: guests can **keep their objects** under a
 username (same user, so everything stays theirs), and anyone can **log out** (guests are warned
 that they lose their objects). Behind the scenes each username is its own Supabase user, with an
 email and password derived from the name (`src/account.js`).
@@ -131,11 +131,11 @@ positions in meters in the model's frame), and everyone in the city sees changes
   delete your own comments, and proposers can delete any comment on their proposal. Reactions
   and comments arrive live while the panel is open. Unpublishing hides the feedback;
   publishing again brings it back.
-- When someone comments on your proposal, the **bell** (top right, under your name) shows an
+- When someone comments on your proposal, a badge on your **profile chip** (top left) shows an
   unread count, including comments from while you were away, and a toast pops up if you're in
-  the app. Opening the list marks them read; tapping one flies to that proposal and opens its
+  the app. The list is in the profile menu; opening it marks them read; tapping one flies to that proposal and opens its
   panel. Only proposals at this site count (the AR demo's, in the same database, don't).
-- The **activity feed** (top left, in the Common and Both views) shows the latest common-layer
+- The **activity feed** (top left, under your profile chip, in the Common and Both views) shows the latest common-layer
   events: "maria proposed a bench", "you updated the bench" (label or reason edited), "alex
   commented on the bench", "maria removed the bench" (unpublished or deleted). Private work and
   gumball moves never appear. Tap it for the last 20, then tap an event to fly to its proposal.
@@ -145,7 +145,8 @@ positions in meters in the model's frame), and everyone in the city sees changes
   to your account, and it stays hidden if it is unpublished and published again); **Solo**
   shows only that one; **Compare** two of them to flip between them with the A/B bar (both fly
   to the first, and flipping keeps the view still). **Show all** ends solo and compare. The info panel rings its object too.
-- **Mine / Common / Both** (bottom right) chooses which objects to show.
+- **Mine / Common / Both** (bottom right) chooses which objects to show: tap one, or hold the
+  switch and slide it.
 
 #### Changing existing buildings
 
@@ -163,7 +164,7 @@ size and count, weathering) and appears as its own tile in the row. **Done** kee
 
 A change is a row in `objects` like a placed object (`kind = 'edit'`, the building's node name in
 `target`, its `color`, `texture` (a preset's name, or `custom` with the recipe in `material`)
-and new `height_m`), so publishing, reactions, comments, the bell, the
+and new `height_m`), so publishing, reactions, comments, notifications, the
 activity feed, the Proposals list (hide, solo, compare), flying to it and Mine / Common / Both
 all work for it. Long-pressing a changed building opens its proposal bubble (below). A building
 shows one change at a time: the one picked in the bubble, else yours if you have one, else the

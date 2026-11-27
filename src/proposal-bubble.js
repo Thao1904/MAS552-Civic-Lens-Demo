@@ -60,6 +60,7 @@ export const proposalBubbleComponent = {
       this.el.components['object-menu'].close()
       this.el.components['building-edits'].closeBar(false)
       this.el.components['street-items'].closeBar(false)
+      this.anchor = null  // measured again for the new place
     }
     this.target = target
     const mineFirst = entry => (objects.isMine(entry.row) ? 0 : 1)
@@ -187,16 +188,19 @@ export const proposalBubbleComponent = {
   close() {
     if (!this.target) return
     this.target = null
+    this.anchor = null
     this.counts = null
     this.bubble.hidden = true
     this.el.components.feedback.hide()
     this.el.components.highlight.clear()
   },
 
-  // Keeps the bubble over its building or item as the camera moves
+  // Keeps the bubble over its building or item as the camera moves. The point is measured once
+  // when the bubble opens on a place, so swiping to a taller or shorter proposal (or the wiggle)
+  // doesn't move the bubble.
   tick() {
     if (!this.target) return
-    const anchor = this.owner(this.target).anchor(this.target)
-    if (anchor) placePopup(this.bubble, anchor, this.el)
+    if (!this.anchor) this.anchor = this.owner(this.target).anchor(this.target)
+    if (this.anchor) placePopup(this.bubble, this.anchor, this.el)
   },
 }

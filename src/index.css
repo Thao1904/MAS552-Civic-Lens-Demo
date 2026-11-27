@@ -1,287 +1,310 @@
-/* Overlay above the 3D canvas. It ignores pointer events so taps reach the scene,
-   except on the prompt form. */
+/* Civic Lens: an AR game look. Frosted white glass with thin white outlines, dark text, pill
+   shapes, and solid white on whatever is selected. Tektur throughout.
+
+   Layout, like AR games: you (profile and notifications) top left with the activity feed
+   under it, the prompt top centre, the map top right; moving (joystick and bird's-eye) bottom
+   left, the layers and proposals bottom right. */
+
+:root {
+  --glass: rgba(255, 255, 255, 0.55);         /* chips and small controls */
+  --glass-strong: rgba(255, 255, 255, 0.78);  /* panels with reading in them */
+  --outline: rgba(255, 255, 255, 0.95);
+  --outline-soft: rgba(38, 48, 74, 0.14);     /* dividers and quiet edges */
+  --select: #ffffff;                          /* selected: solid white */
+  --glow: 0 2px 10px rgba(30, 45, 85, 0.18);
+  --mint: rgba(90, 220, 190, 0.85);           /* solo, compare */
+  --pink: #ff6f91;                            /* unread badge */
+  --text: #26304a;
+  --muted: rgba(38, 48, 74, 0.6);
+  --shade: none;
+  --shadow: 0 6px 20px rgba(30, 45, 85, 0.16);
+  --font: 'Tektur', 'Segoe UI', sans-serif;
+  --fs: 1;                                    /* text size scale; smaller on phones (end of file) */
+}
+
+/* Overlay above the 3D canvas. It ignores pointer events so taps reach the scene, except on
+   its own controls. */
 .over {
   z-index: 10;
   pointer-events: none;
   position: absolute;
   inset: 0;
-
   text-align: center;
-  color: white;
-  font-family: 'Nunito', monospace;
-  text-shadow: 0px 0px 5px black;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: calc(17px * var(--fs));
+  text-shadow: var(--shade);
 }
 
-#promptForm {
+/* ---------- Shared pieces ---------- */
+
+/* Glass: everything that floats over the city */
+#profileButton,
+#activityFeed,
+#promptForm,
+#status,
+#viewToggle,
+#proposalsButton,
+#birdButton,
+#focusBar,
+#toast {
+  border: 1.5px solid var(--outline);
+  border-radius: 999px;
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  backdrop-filter: blur(16px) saturate(1.3);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-family: var(--font);
+}
+
+/* Panels with more to read: sheets, popups, the profile menu */
+.sheet:not([hidden]),
+.popup:not([hidden]),
+#profileMenu:not([hidden]) {
+  border: 1.5px solid var(--outline);
+  border-radius: 24px;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(20px) saturate(1.3);
+  backdrop-filter: blur(20px) saturate(1.3);
+  box-shadow: var(--shadow);
+}
+
+/* Buttons: light-blue glass pills with a white outline; the last in a row is just an outline */
+.sheet button,
+.popup button,
+#profileMenu button,
+#promptForm button,
+#entryScreen button,
+#closeSitePlan,
+#focusBar button {
+  font-family: var(--font);
+  font-size: calc(17px * var(--fs));
+  padding: 9px 18px;
+  border: 1.5px solid var(--outline);
+  border-radius: 999px;
+  background: var(--select);
+  color: var(--text);
+  text-shadow: var(--shade);
+  box-shadow: var(--glow);
+  cursor: pointer;
+  transition: transform 0.1s, background 0.15s;
+}
+
+.sheet button:active,
+.popup button:active,
+#profileMenu button:active,
+#promptForm button:active,
+#entryScreen button:active,
+#closeSitePlan:active,
+#focusBar button:active {
+  transform: scale(0.96);
+}
+
+.sheet button:disabled,
+.popup button:disabled,
+#promptForm button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.sheet div button:last-child,
+.popup .actions button:last-child,
+#profileMenu #logOut,
+#entryScreen #guestButton,
+#closeSitePlan,
+#focusBar button {
+  background: transparent;
+  border-color: var(--outline-soft);
+  box-shadow: none;
+}
+
+/* Text fields */
+.sheet input,
+.popup input,
+.sheet textarea,
+.sheet select,
+#profileMenu input,
+#promptInput,
+#entryScreen input {
+  font-family: var(--font);
+  font-size: max(16px, calc(18px * var(--fs))); /* under 16px, iOS Safari zooms in on focus */
+  padding: 9px 16px;
+  border: 1.5px solid var(--outline-soft);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.6);
+  color: var(--text);
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.sheet input:focus,
+.popup input:focus,
+.sheet textarea:focus,
+#profileMenu input:focus,
+#entryScreen input:focus {
+  border-color: rgba(38, 48, 74, 0.35);
+  box-shadow: var(--glow);
+}
+
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.sheet select option {
+  background: white;
+}
+
+/* ---------- Top left: you, and the activity feed ---------- */
+
+/* Profile chip: a round avatar over the left end of a pill, like a game's player tag */
+#profileButton:not([hidden]) {
   pointer-events: auto;
   position: absolute;
-  top: 3vh;
-  left: 50%;
-  transform: translate(-50%, 0);
-  width: min(92vw, 480px);
+  top: calc(2.5vh + 64px + env(safe-area-inset-top));
+  left: 4vw;
   display: flex;
+  align-items: center;
   gap: 8px;
+  max-width: 46vw;
+  padding: 3px 14px 3px 3px;
+  font-size: calc(16px * var(--fs));
+  text-shadow: var(--shade);
+  cursor: pointer;
 }
 
-#promptForm[hidden] {
-  display: none;
+#profileButton .avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1.5px solid white;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ffcf6e, #ff8fb1);
+  color: white;
+  font-size: calc(17px * var(--fs));
 }
 
-#promptInput,
-#promptForm button {
-  font: inherit;
-  font-size: 16px; /* 16px keeps iOS Safari from zooming on focus */
-  padding: 10px 14px;
-  border: none;
+#profileButton .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Unread count: a badge on the avatar */
+#bellCount:not([hidden]) {
+  position: absolute;
+  top: -5px;
+  left: 22px;
+  min-width: 18px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border: 1.5px solid white;
   border-radius: 999px;
+  background: var(--pink);
+  color: white;
+  font-size: calc(12px * var(--fs));
+  line-height: 15px;
 }
 
-#promptInput {
+/* The profile menu drops down under the chip: who you are, notifications, log out */
+#profileMenu:not([hidden]) {
+  pointer-events: auto;
+  position: absolute;
+  top: calc(2.5vh + 118px + env(safe-area-inset-top));
+  left: 4vw;
+  z-index: 8;
+  width: min(330px, 92vw);
+  max-height: 60vh;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  text-align: left;
+}
+
+#accountInfo {
+  margin: 0 0 10px;
+  font-size: calc(15px * var(--fs));
+  color: var(--muted);
+}
+
+#claimForm:not([hidden]) {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+#claimForm input {
   flex: 1;
   min-width: 0;
 }
 
-#promptForm button {
-  background: #5ac8fa;
-  color: white;
-  font-weight: bold;
+#profileMenu h3 {
+  margin: 4px 0 4px;
+  font-size: calc(15px * var(--fs));
+  font-weight: normal;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
-#promptForm button:disabled {
-  opacity: 0.5;
-}
-
-#status {
-  position: absolute;
-  bottom: 12vh;
-  left: 50%;
-  transform: translate(-50%, 0);
-  width: 90vw;
-  font-size: 1.5em;
-}
-
-#credit {
-  position: absolute;
-  bottom: 2vh;
-  left: 50%;
-  transform: translate(-50%, 0);
-  width: 90vw;
-  font-size: 0.75em;
-  opacity: 0.8;
-}
-
-/* No long-press callout or text selection on the 3D view; object-menu.js has its own menu */
-.a-canvas {
-  -webkit-touch-callout: none;
-  -webkit-user-select: none;
-  user-select: none;
-}
-
-#viewToggle:not([hidden]) {
-  pointer-events: auto;
-  position: absolute;
-  right: 4vw;  /* the joystick has the bottom left */
-  bottom: 6vh;
-  display: flex;
-  border-radius: 999px;
-  overflow: hidden;
-  background: rgba(0, 0, 0, 0.55);
-}
-
-#viewToggle button {
-  font: inherit;
-  font-size: 14px;
-  padding: 8px 12px;
-  border: none;
-  background: none;
-  color: white;
-}
-
-#viewToggle button[aria-pressed='true'] {
-  background: #5ac8fa;
-}
-
-/* Bottom sheets: the object menu, the publish sheet and the account sheet */
-.sheet:not([hidden]) {
-  pointer-events: auto;
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 16px 4vw calc(16px + env(safe-area-inset-bottom));
-  background: rgba(20, 20, 20, 0.9);
-  text-shadow: none;
-}
-
-.sheet p {
-  margin: 0 0 12px;
-}
-
-.sheet h2 {
-  margin: 0 0 4px;
-  font-size: 20px;
-}
-
-/* A proposal's reason */
-.sheet blockquote {
-  margin: 0 0 12px;
-  padding-left: 10px;
-  border-left: 3px solid #5ac8fa;
-  font-style: italic;
-  overflow-wrap: anywhere;
-}
-
-/* Reactions and comments, in the info box or the proposal bubble */
-#feedback:not([hidden]) {
-  margin-top: 10px;
-}
-
-#reactionBar {
-  display: flex;
-  gap: 6px;
-}
-
-#reactionBar button {
+#notificationList {
   flex: 1;
-  padding: 6px 0;
-  font-size: 15px;
-  background: rgba(255, 255, 255, 0.2);
-}
-
-#reactionBar button[aria-pressed='true'] {
-  background: #5ac8fa;
-}
-
-#reactionSummary {
-  margin: 6px 0 4px;
-  font-size: 13px;
-  opacity: 0.8;
-}
-
-#commentList {
-  max-height: 22vh;
+  min-height: 0;
   overflow-y: auto;
   margin: 0 0 12px;
   padding: 0;
   list-style: none;
-  text-align: left;
 }
 
-#commentList li {
-  padding: 6px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.15);
-  font-size: 14px;
+#notificationList li {
+  margin-top: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--outline-soft);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.5);
+  cursor: pointer;
 }
 
-#commentList span {
-  opacity: 0.7;
+#notificationList li.unread {
+  border-color: rgba(38, 48, 74, 0.3);
+  background: white;
 }
 
-#commentList p {
-  margin: 2px 0;
-  font-size: 15px;
+#notificationList p {
+  margin: 0 0 2px;
+  font-size: calc(16px * var(--fs));
   overflow-wrap: anywhere;
 }
 
-#commentList button {
-  padding: 0;
-  background: none;
-  font-size: 14px;
-  font-weight: normal;
-  text-decoration: underline;
-  opacity: 0.8;
+#notificationList span {
+  font-size: calc(13px * var(--fs));
+  color: var(--muted);
 }
 
-#publishSheet label {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 14px;
+#profileMenu #logOut {
+  align-self: flex-start;
+  padding: 7px 16px;
+  font-size: calc(16px * var(--fs));
 }
 
-#publishSheet input,
-#publishSheet textarea {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  margin-bottom: 12px;
-}
-
-#publishSheet textarea {
-  font: inherit;
-  font-size: 16px;
-  padding: 10px 18px;
-  border: none;
-  border-radius: 16px;
-  resize: none;
-}
-
-.sheet div,
-.sheet form:not([hidden]) {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-  margin-bottom: 12px;
-}
-
-.sheet button,
-.sheet input,
-.popup button,
-.popup input,
-#entryScreen button,
-#entryScreen input {
-  font: inherit;
-  font-size: 16px; /* 16px keeps iOS Safari from zooming on focus */
-  padding: 10px 18px;
-  border: none;
-  border-radius: 999px;
-}
-
-.sheet input,
-#entryScreen input {
-  min-width: 0;
-  flex: 1;
-}
-
-.sheet button,
-.popup button,
-#entryScreen button {
-  background: #5ac8fa;
-  color: white;
-  font-weight: bold;
-}
-
-.sheet div button:last-child {
-  background: rgba(255, 255, 255, 0.2);
-}
-
-#accountButton:not([hidden]) {
-  pointer-events: auto;
-  position: absolute;
-  top: calc(3vh + 52px);
-  right: 4vw;
-  font: inherit;
-  font-size: 14px;
-  padding: 6px 14px;
-  border: none;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.55);
-  color: white;
-}
-
-/* Activity feed: top left, under the prompt. Collapsed it shows the last 3 events, older ones
+/* Activity feed: under the profile chip. Collapsed it shows the last 3 events, older ones
    fainter; expanded it scrolls through the last 20. */
 #activityFeed:not([hidden]) {
   pointer-events: auto;
   position: absolute;
-  top: calc(3vh + 52px);
+  top: calc(2.5vh + 118px + env(safe-area-inset-top));
   left: 4vw;
-  max-width: min(60vw, 360px);
-  padding: 6px 12px;
-  border-radius: 12px;
-  background: rgba(0, 0, 0, 0.45);
+  box-sizing: border-box;
+  max-width: min(58vw, 340px);
+  padding: 8px 14px;
+  border-radius: 18px;
   text-align: left;
-  text-shadow: none;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
+  line-height: 1.5;
   cursor: pointer;
 }
 
@@ -296,15 +319,15 @@
 }
 
 #activityFeed:not(.expanded) li:nth-last-child(3) {
-  opacity: 0.45;
+  opacity: 0.5;
 }
 
 #activityFeed:not(.expanded) li:nth-last-child(2) {
-  opacity: 0.7;
+  opacity: 0.75;
 }
 
 #activityFeed.expanded {
-  background: rgba(20, 20, 20, 0.9);
+  background: var(--glass-strong);
 }
 
 #activityFeed.expanded ol {
@@ -314,35 +337,370 @@
 
 #activityFeed.expanded li {
   padding: 6px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.15);
-  font-size: 15px;
+  border-top: 1px solid var(--outline-soft);
+  font-size: calc(16px * var(--fs));
 }
 
 #activityFeed.expanded li span {
-  opacity: 0.7;
+  color: var(--muted);
 }
 
-/* Above the view toggle */
+/* ---------- Top centre: the prompt ---------- */
+
+#promptForm {
+  pointer-events: auto;
+  position: absolute;
+  top: calc(2.5vh + env(safe-area-inset-top));
+  left: 50%;
+  transform: translate(-50%, 0);
+  width: min(92vw, 480px);
+  box-sizing: border-box;
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+}
+
+#promptForm[hidden] {
+  display: none;
+}
+
+#promptInput {
+  flex: 1;
+  min-width: 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+#promptForm button {
+  padding: 8px 18px;
+}
+
+/* ---------- Top right: the map ---------- */
+
+/* Small site plan; tap to open the whole plan */
+#miniMap:not([hidden]) {
+  pointer-events: auto;
+  position: absolute;
+  top: calc(2.5vh + 64px + env(safe-area-inset-top));
+  right: 4vw;
+  width: 108px;
+  height: 108px;
+  border: 2px solid var(--outline);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+
+/* ---------- Middle: hints and toasts ---------- */
+
+/* Status messages ("Finding a bench…", "Tap the ground to place it"): a pill under the prompt
+   that fades out after a few seconds (prompt-ui.js) */
+#status {
+  position: absolute;
+  top: calc(2.5vh + 62px + env(safe-area-inset-top));
+  left: 50%;
+  z-index: 9;
+  transform: translate(-50%, -6px);
+  width: max-content;
+  max-width: 86vw;
+  box-sizing: border-box;
+  padding: 6px 16px;
+  font-size: calc(16px * var(--fs));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s, transform 0.3s;
+}
+
+#status.shown {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+#toast {
+  position: absolute;
+  z-index: 9;
+  top: calc(2.5vh + 104px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translate(-50%, 0);
+  max-width: 80vw;
+  padding: 7px 16px;
+  background: var(--glass-strong);
+  font-size: calc(16px * var(--fs));
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+#toast.shown {
+  opacity: 1;
+}
+
+#credit {
+  position: absolute;
+  bottom: 2vh;
+  left: 50%;
+  transform: translate(-50%, 0);
+  width: 90vw;
+  font-size: calc(12px * var(--fs));
+  color: var(--muted);
+}
+
+/* No long-press callout or text selection on the 3D view; object-menu.js has its own menu */
+.a-canvas {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Dragging on the canvas looks around; keep the browser from scrolling or zooming the page */
+.a-canvas {
+  touch-action: none;
+  cursor: grab;
+}
+
+.a-canvas:active {
+  cursor: grabbing;
+}
+
+/* ---------- Bottom left: moving ---------- */
+
+/* Joystick: just a thin ring and a small knob */
+#joystick:not([hidden]) {
+  pointer-events: auto;
+  touch-action: none;
+  position: absolute;
+  left: 4vw;
+  bottom: calc(6vh + env(safe-area-inset-bottom));
+  width: 112px;
+  height: 112px;
+  box-sizing: border-box;
+  border: 2px solid var(--outline);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  box-shadow: 0 2px 10px rgba(30, 45, 85, 0.18), inset 0 0 0 1px rgba(30, 45, 85, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#joystick div {
+  width: 38px;
+  height: 38px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 2px 8px rgba(30, 45, 85, 0.3);
+  pointer-events: none;
+}
+
+/* Bird's-eye: a round button by the joystick, showing where it takes you */
+#birdButton:not([hidden]) {
+  pointer-events: auto;
+  position: absolute;
+  left: calc(4vw + 122px);
+  bottom: calc(6vh + 64px + env(safe-area-inset-bottom));
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+#birdButton svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#birdButton circle {
+  fill: var(--text);
+  stroke: none;
+}
+
+#birdButton[data-mode='walk'] .to-walk,
+#birdButton[data-mode='bird'] .to-bird {
+  display: none;
+}
+
+/* ---------- Bottom right: layers and proposals ---------- */
+
+/* Mine / Common / Both: a sliding switch. The thumb sits under the chosen one (--index) and
+   follows a finger that holds and slides it (shared-objects.js). */
+#viewToggle:not([hidden]) {
+  pointer-events: auto;
+  touch-action: none;
+  position: absolute;
+  right: 4vw;
+  bottom: calc(6vh + env(safe-area-inset-bottom));
+  --index: 2;
+  display: flex;
+  padding: 3px;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+
+#viewToggle .thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / 3);
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--select);
+  box-shadow: var(--glow);
+  transform: translateX(calc(var(--index) * 100%));
+  transition: transform 0.32s cubic-bezier(0.3, 1.35, 0.5, 1);
+}
+
+#viewToggle.dragging .thumb {
+  transition: none;
+  transform-origin: center;
+}
+
+#viewToggle button {
+  position: relative;
+  width: 80px;
+  padding: 8px 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: calc(15px * var(--fs));
+  text-shadow: var(--shade);
+  pointer-events: none;  /* the switch handles taps and slides */
+  transition: color 0.2s;
+}
+
+#viewToggle:not(.dragging) button[aria-pressed='true'],
+#viewToggle button.near {
+  color: var(--text);
+}
+
+/* Above the switch */
 #proposalsButton:not([hidden]) {
   pointer-events: auto;
   position: absolute;
   right: 4vw;
-  bottom: calc(6vh + 44px);
-  font: inherit;
-  font-size: 14px;
-  padding: 8px 14px;
-  border: none;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.55);
-  color: white;
+  bottom: calc(6vh + 50px + env(safe-area-inset-bottom));
+  padding: 7px 16px;
+  font-size: calc(16px * var(--fs));
+  text-shadow: var(--shade);
+  cursor: pointer;
+}
+
+/* Solo and compare controls, above the hint line */
+#focusBar:not([hidden]) {
+  pointer-events: auto;
+  position: absolute;
+  left: 50%;
+  bottom: calc(6vh + 180px + env(safe-area-inset-bottom));
+  transform: translate(-50%, 0);
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  max-width: 92vw;
+  padding: 4px;
+}
+
+#focusBar span {
+  padding: 0 8px;
+}
+
+#focusBar button {
+  padding: 6px 14px;
+  font-size: calc(16px * var(--fs));
+  white-space: nowrap;
+}
+
+#proposalList button[aria-pressed='true'],
+#focusBar button[aria-pressed='true'] {
+  background: var(--mint);
+  box-shadow: var(--glow);
+}
+
+/* ---------- Sheets: floating panels at the bottom ---------- */
+
+.sheet:not([hidden]) {
+  pointer-events: auto;
+  position: absolute;
+  left: 50%;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  transform: translate(-50%, 0);
+  width: min(560px, calc(100vw - 20px));
+  max-height: calc(100vh - 20px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 18px 16px 4px;
+  z-index: 6;
+}
+
+.sheet h2 {
+  margin: 0 0 6px;
+  font-size: calc(21px * var(--fs));
+  font-weight: normal;
+  overflow-wrap: anywhere;
+}
+
+.sheet p {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+
+.sheet div,
+.sheet form:not([hidden]) {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+.sheet input {
+  min-width: 0;
+  flex: 1;
+}
+
+/* A proposal's reason */
+.sheet blockquote,
+.popup blockquote {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-left: 2px solid rgba(38, 48, 74, 0.35);
+  border-radius: 4px 14px 14px 4px;
+  background: rgba(255, 255, 255, 0.6);
+  overflow-wrap: anywhere;
+}
+
+#publishSheet label {
+  display: block;
+  margin: 0 0 6px 6px;
+  text-align: left;
+  font-size: calc(16px * var(--fs));
+  color: var(--muted);
+}
+
+#publishSheet input,
+#publishSheet textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+#publishSheet textarea {
+  border-radius: 18px;
+  resize: none;
 }
 
 #proposalsSheet select {
-  font: inherit;
-  font-size: 16px;
-  padding: 6px 10px;
-  border: none;
-  border-radius: 999px;
+  font-size: max(16px, calc(16px * var(--fs)));
+  padding: 6px 12px;
 }
 
 #proposalList {
@@ -355,8 +713,8 @@
 }
 
 #proposalList li {
-  padding: 10px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  padding: 10px 4px;
+  border-top: 1px solid var(--outline-soft);
   cursor: pointer;
 }
 
@@ -365,307 +723,55 @@
   text-decoration: line-through;
 }
 
+#proposalList strong {
+  font-weight: normal;
+  font-size: calc(18px * var(--fs));
+}
+
 #proposalList span {
   display: block;
-  font-size: 14px;
-  opacity: 0.8;
+  font-size: calc(15px * var(--fs));
+  color: var(--muted);
 }
 
 #proposalList div {
   justify-content: flex-start;
-  margin: 8px 0 0;
+  margin: 8px 0 2px;
 }
 
 #proposalList button {
-  padding: 6px 12px;
-  font-size: 14px;
+  padding: 4px 12px;
+  font-size: calc(15px * var(--fs));
+  border-color: var(--outline-soft);
+  background: rgba(255, 255, 255, 0.6);
+  box-shadow: none;
 }
 
-#proposalList button[aria-pressed='true'],
-#focusBar button[aria-pressed='true'] {
-  background: #ff9500;
-}
+/* ---------- Edit bar (building-edits.js): colours, materials, height ---------- */
 
-/* Solo and compare controls, above the status line */
-#focusBar:not([hidden]) {
-  pointer-events: auto;
-  position: absolute;
-  left: 50%;
-  bottom: calc(12vh + 48px);
-  transform: translate(-50%, 0);
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  max-width: 92vw;
-  padding: 6px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.7);
-  text-shadow: none;
-}
-
-#focusBar span {
-  padding: 0 8px;
-}
-
-#focusBar button {
-  font: inherit;
-  font-size: 14px;
-  padding: 8px 14px;
-  border: none;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.2);
-  color: white;
-  white-space: nowrap;
-}
-
-/* Below the account button */
-#bellButton:not([hidden]) {
-  pointer-events: auto;
-  position: absolute;
-  top: calc(3vh + 92px);
-  right: 4vw;
-  font-size: 18px;
-  padding: 4px 10px;
-  border: none;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.55);
-}
-
-#bellCount {
-  margin-left: 4px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: #ff3b30;
-  color: white;
-  font-size: 13px;
-  font-weight: bold;
-}
-
-#notificationList {
-  max-height: 40vh;
-  overflow-y: auto;
-  margin: 0 0 12px;
-  padding: 0;
-  list-style: none;
-  text-align: left;
-}
-
-#notificationList li {
-  padding: 8px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.15);
-  font-size: 14px;
-  cursor: pointer;
-}
-
-#notificationList li.unread p {
-  font-weight: bold;
-}
-
-#notificationList p {
-  margin: 0 0 2px;
-  font-size: 16px;
-  overflow-wrap: anywhere;
-}
-
-#notificationList span {
-  opacity: 0.7;
-}
-
-#toast {
-  position: absolute;
-  top: calc(3vh + 56px);
-  left: 50%;
-  transform: translate(-50%, 0);
-  max-width: 60vw;
-  padding: 8px 14px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.7);
-  text-shadow: none;
-  opacity: 0;
-  transition: opacity 0.3s;
-}
-
-#toast.shown {
-  opacity: 1;
-}
-
-/* Full screen, before the scene starts */
-#entryScreen:not([hidden]) {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  padding: 0 6vw;
-  background: #1b2a33;
-  color: white;
-  font-family: 'Nunito', monospace;
-  text-align: center;
-}
-
-#entryScreen h1 {
-  margin: 0 0 8px;
-}
-
-#entryForm {
-  display: flex;
-  gap: 8px;
-  width: min(100%, 420px);
-}
-
-#entryScreen #guestButton {
-  background: rgba(255, 255, 255, 0.15);
-}
-
-#entryMessage {
-  min-height: 1.5em;
-  margin: 0;
-  color: #ffb4a8;
-}
-
-/* ---------- Moving around the city (city/city-nav.js, city/site-plan.js) ---------- */
-
-/* Dragging on the canvas looks around; keep the browser from scrolling or zooming the page */
-.a-canvas {
-  touch-action: none;
-  cursor: grab;
-}
-
-.a-canvas:active {
-  cursor: grabbing;
-}
-
-#cityLoading:not([hidden]) {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  background: #1b2a33;
-  font-size: 18px;
-}
-
-#cityLoading progress {
-  width: min(70vw, 320px);
-}
-
-/* Joystick: bottom left, under the left thumb */
-#joystick:not([hidden]) {
-  pointer-events: auto;
-  touch-action: none;
-  position: absolute;
-  left: 4vw;
-  bottom: calc(6vh + env(safe-area-inset-bottom));
-  width: 120px;
-  height: 120px;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.3);
-  border: 2px solid rgba(255, 255, 255, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-#joystick div {
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.85);
-  pointer-events: none;
-}
-
-/* Small site plan, top right under the bell; tap to open the whole plan */
-#miniMap:not([hidden]) {
-  pointer-events: auto;
-  position: absolute;
-  top: calc(3vh + 136px);
-  right: 4vw;
-  width: 112px;
-  height: 112px;
-  border-radius: 12px;
-  border: 2px solid rgba(255, 255, 255, 0.8);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-  cursor: pointer;
-}
-
-#birdButton:not([hidden]) {
-  pointer-events: auto;
-  position: absolute;
-  top: calc(3vh + 258px);
-  right: 4vw;
-  width: 116px;
-  font: inherit;
-  font-size: 14px;
-  padding: 6px 0;
-  border: none;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.55);
-  color: white;
-}
-
-/* The whole site plan, full screen */
-#sitePlanSheet:not([hidden]) {
-  pointer-events: auto;
-  position: fixed;
-  inset: 0;
-  z-index: 15;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: calc(12px + env(safe-area-inset-top)) 4vw calc(16px + env(safe-area-inset-bottom));
-  background: rgba(20, 20, 20, 0.92);
-  text-shadow: none;
-}
-
-#sitePlanSheet p {
-  margin: 0;
-}
-
-#sitePlanCanvas {
-  flex: 1;
-  width: 100%;
-  min-height: 0;
-  cursor: crosshair;
-}
-
-#closeSitePlan {
-  font: inherit;
-  font-size: 16px;
-  padding: 10px 28px;
-  border: none;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.2);
-  color: white;
-}
-
-/* Edit bar (building-edits.js): colour swatches and the height slider */
 #editColors {
   flex-wrap: wrap;
 }
 
 #editBar .swatch {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.4);
+  border: 1.5px solid white;
+  box-shadow: none;
   flex: none;
 }
 
-#editBar .swatch[aria-pressed='true'] {
-  border: 3px solid white;
-  box-shadow: 0 0 0 2px #5ac8fa;
+#editBar .swatch[aria-pressed='true'],
+#editBar .texture[aria-pressed='true'] {
+  border: 2px solid white;
+  box-shadow: 0 0 0 2px var(--text), var(--glow);
 }
 
 /* "Its own colour": a diagonal line through white, like "no colour" in drawing apps */
 #editBar .swatch.original {
-  background: linear-gradient(135deg, white 45%, #d64541 45%, #d64541 55%, white 55%);
+  background: linear-gradient(135deg, white 45%, #ff6b6b 45%, #ff6b6b 55%, white 55%);
 }
 
 #editBar .swatch.picker {
@@ -690,8 +796,8 @@
   justify-content: flex-start;
   overflow-x: auto;
   scrollbar-width: none;
-  padding: 3px;
-  margin: 0 -3px 10px;
+  padding: 4px;
+  margin: 0 -4px 10px;
 }
 
 #editBar .texture {
@@ -700,9 +806,10 @@
   width: 58px;
   height: 50px;
   padding: 0;
-  border-radius: 10px;
-  border: 2px solid rgba(255, 255, 255, 0.4);
-  background-color: #555;
+  border-radius: 14px;
+  border: 1.5px solid white;
+  box-shadow: none;
+  background-color: #8ea3c4;
   background-size: cover;
   overflow: hidden;
 }
@@ -711,25 +818,25 @@
   position: absolute;
   inset: auto 0 0;
   padding: 1px 0;
-  font-size: 10px;
+  font-size: calc(11px * var(--fs));
   line-height: 1.3;
-  background: rgba(0, 0, 0, 0.55);
+  background: rgba(30, 45, 85, 0.55);
   color: white;
 }
 
 #editBar .texture.original {
-  background: linear-gradient(135deg, #8a8f96, #c9ccd0);
-}
-
-#editBar .texture[aria-pressed='true'] {
-  border: 3px solid white;
-  box-shadow: 0 0 0 2px #5ac8fa;
+  background: linear-gradient(135deg, #b5c4dc, #e6edf7);
 }
 
 #editBar label[for='editHeight'] {
   display: block;
-  text-align: center;
   margin-bottom: 4px;
+  font-size: calc(16px * var(--fs));
+  color: var(--muted);
+}
+
+#editHeightValue {
+  color: var(--text);
 }
 
 #editHeight {
@@ -737,42 +844,53 @@
   width: 100%;
   margin: 0 0 14px;
   padding: 0;
-  accent-color: #5ac8fa;
+  border: none;
+  background: none;
+  box-shadow: none;
+  accent-color: var(--text);
   touch-action: none;
 }
 
-/* Proposal bubble (proposal-bubble.js): floats over the building or item it is for, its tail
-   pointing down at it. One card per proposal, swiped sideways. */
+/* ---------- Popups over the scene: the proposal bubble and a placed object's info ---------- */
+
+/* Floats over the building, item or object it is for, its tail pointing down at it */
 .popup:not([hidden]) {
   pointer-events: auto;
   position: fixed;
   left: 0;
   top: 0;
   width: min(320px, calc(100vw - 32px));
-  max-height: calc(100vh - 16px);
-  overflow-y: auto;
   box-sizing: border-box;
   text-align: left;
-  padding: 8px;
-  border-radius: 16px;
-  background: rgba(20, 20, 20, 0.92);
-  color: white;
-  text-shadow: none;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  padding: 10px;
   z-index: 5;
 }
 
 .popup::after {
   content: '';
   position: absolute;
-  left: calc(var(--tail, 50%) - 9px);
-  bottom: -9px;
-  border: 9px solid transparent;
-  border-bottom: none;
-  border-top-color: rgba(20, 20, 20, 0.92);
+  left: calc(var(--tail, 50%) - 1px);
+  bottom: -20px;
+  width: 2px;
+  height: 18px;
+  background: linear-gradient(rgba(38, 48, 74, 0.45), rgba(38, 48, 74, 0));
 }
 
-.popup.no-tail::after {
+.popup::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--tail, 50%) - 5px);
+  bottom: -26px;
+  width: 6px;
+  height: 6px;
+  border: 1.5px solid white;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: var(--glow);
+}
+
+.popup.no-tail::after,
+.popup.no-tail::before {
   display: none;
 }
 
@@ -780,30 +898,30 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
+}
+
+.popup header button {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: calc(20px * var(--fs));
+  line-height: 1;
+  border-color: var(--outline-soft);
+  background: rgba(255, 255, 255, 0.6);
+  box-shadow: none;
+}
+
+#proposalBubble header button:disabled {
+  opacity: 0.3;
 }
 
 #proposalBubble header .counter {
   flex: 1;
   text-align: center;
-  font-size: 14px;
-  opacity: 0.85;
-}
-
-.popup header button {
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.15);
-  color: white;
-  font-size: 20px;
-  line-height: 1;
-}
-
-#proposalBubble header button:disabled {
-  opacity: 0.3;
+  font-size: calc(15px * var(--fs));
+  color: var(--muted);
 }
 
 #proposalBubble .cards {
@@ -820,68 +938,142 @@
 
 #proposalBubble .card {
   flex: 0 0 100%;
+  box-sizing: border-box;
   scroll-snap-align: start;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
-  min-height: 78px;
-  padding: 10px 12px;
-  border: none;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.1);
-  color: white;
-  font: inherit;
+  gap: 3px;
+  min-height: 72px;
+  padding: 12px 14px;
+  border: 1px solid var(--outline);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--text);
   text-align: left;
 }
 
-#proposalBubble .card strong {
-  font-size: 17px;
+#proposalBubble .card strong,
+#objectMenu h2 {
+  font-size: calc(19px * var(--fs));
+  font-weight: normal;
+  line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
-#proposalBubble .card span {
-  font-size: 13px;
-  opacity: 0.85;
+#proposalBubble .card span,
+#objectMenu .byline {
+  font-size: calc(15px * var(--fs));
+  color: var(--muted);
+}
+
+#proposalBubble .card em {
+  margin-top: 4px;
+  font-style: normal;
+  font-size: calc(16px * var(--fs));
+  overflow-wrap: anywhere;
 }
 
 #proposalBubble .card.own {
   align-items: center;
   justify-content: center;
-  font-size: 16px;
-  background: rgba(90, 200, 250, 0.25);
+  border: 1.5px dashed rgba(38, 48, 74, 0.3);
+  background: none;
+  box-shadow: none;
+  font-size: calc(17px * var(--fs));
 }
 
 /* The info box of a placed object: its title next to the close button */
 #objectMenu header {
   align-items: flex-start;
+  margin-bottom: 2px;
 }
 
 #objectMenu h2 {
   flex: 1;
-  margin: 4px 0 2px 4px;
-  font-size: 18px;
-  overflow-wrap: anywhere;
+  margin: 4px 0 0 6px;
 }
 
 #objectMenu .byline {
-  margin: 0 0 0 4px;
-  font-size: 13px;
-  opacity: 0.85;
+  margin: 0 0 0 6px;
 }
 
 #objectMenu blockquote {
-  margin: 8px 4px 0;
-  padding-left: 8px;
-  border-left: 3px solid #5ac8fa;
-  font-style: italic;
+  margin: 8px 0 0;
+}
+
+/* Reactions and comments, in the info box or the proposal bubble */
+#feedback:not([hidden]) {
+  margin-top: 10px;
+}
+
+#reactionBar {
+  display: flex;
+  gap: 6px;
+}
+
+#reactionBar button {
+  flex: 1;
+  padding: 5px 0;
+  font-size: calc(16px * var(--fs));
+  border-color: var(--outline-soft);
+  background: rgba(255, 255, 255, 0.5);
+  box-shadow: none;
+}
+
+#reactionBar button[aria-pressed='true'] {
+  border-color: rgba(38, 48, 74, 0.45);
+  background: var(--select);
+  box-shadow: var(--glow);
+}
+
+#reactionSummary {
+  margin: 6px 0 4px 4px;
+  font-size: calc(13px * var(--fs));
+  color: var(--muted);
+}
+
+#commentList {
+  max-height: 22vh;
+  overflow-y: auto;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+/* Each comment a small chat bubble */
+#commentList li {
+  margin-top: 6px;
+  padding: 8px 12px;
+  border-radius: 16px 16px 16px 4px;
+  background: rgba(255, 255, 255, 0.7);
+  font-size: calc(13px * var(--fs));
+}
+
+#commentList strong {
+  color: var(--text);
+  font-weight: normal;
+}
+
+#commentList span {
+  color: var(--muted);
+}
+
+#commentList p {
+  margin: 2px 0;
+  font-size: calc(17px * var(--fs));
   overflow-wrap: anywhere;
 }
 
-#objectMenu #feedback,
-#objectMenu .actions {
-  margin-left: 4px;
-  margin-right: 4px;
+#commentList button {
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  font-size: calc(13px * var(--fs));
+  text-decoration: underline;
+  color: var(--muted);
 }
 
 #commentForm {
@@ -892,12 +1084,11 @@
 #commentForm input {
   flex: 1;
   min-width: 0;
-  font-size: 16px;  /* 16 px stops iOS zooming in on focus */
-  padding: 8px 12px;
+  padding: 7px 14px;
 }
 
 #commentForm button {
-  padding: 8px 12px;
+  padding: 7px 14px;
 }
 
 /* The owner's buttons under a popup */
@@ -910,13 +1101,221 @@
 
 .popup .actions button {
   flex: 1;
-  padding: 8px 0;
-  font-size: 15px;
+  padding: 7px 0;
+  font-size: calc(16px * var(--fs));
 }
 
-#proposalBubble .card em {
-  margin-top: 4px;
-  font-size: 14px;
-  opacity: 0.9;
-  overflow-wrap: anywhere;
+/* ---------- Full-screen pages: entry, loading, the site plan ---------- */
+
+#entryScreen:not([hidden]),
+#cityLoading:not([hidden]) {
+  background:
+    radial-gradient(circle at 18% 22%, rgba(255, 214, 232, 0.75), transparent 42%),
+    radial-gradient(circle at 85% 80%, rgba(170, 236, 222, 0.7), transparent 45%),
+    linear-gradient(165deg, #f7f8fb, #eef1f6);
+  color: var(--text);
+  text-shadow: var(--shade);
+}
+
+#entryScreen:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 0 6vw;
+  font-family: var(--font);
+  text-align: center;
+}
+
+#entryScreen h1 {
+  margin: 0 0 12px;
+  font-size: clamp(34px, 10vw, 54px);
+  font-weight: normal;
+  letter-spacing: 0.06em;
+  text-shadow: 0 4px 18px rgba(30, 45, 85, 0.15);
+}
+
+#entryForm {
+  display: flex;
+  gap: 8px;
+  width: min(100%, 420px);
+}
+
+#entryScreen input {
+  min-width: 0;
+  flex: 1;
+  border-color: rgba(38, 48, 74, 0.2);
+  background: white;
+}
+
+#entryMessage {
+  min-height: 1.5em;
+  margin: 0;
+  color: #d9435f;
+}
+
+#cityLoading:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font-family: var(--font);
+  font-size: calc(20px * var(--fs));
+}
+
+#cityLoading progress {
+  appearance: none;
+  width: min(70vw, 320px);
+  height: 10px;
+  border: 2px solid white;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(38, 48, 74, 0.08);
+  box-shadow: var(--glow);
+}
+
+#cityLoading progress::-webkit-progress-bar {
+  background: rgba(38, 48, 74, 0.08);
+}
+
+#cityLoading progress::-webkit-progress-value {
+  border-radius: 999px;
+  background: var(--text);
+}
+
+#cityLoading progress::-moz-progress-bar {
+  border-radius: 999px;
+  background: var(--text);
+}
+
+/* The whole site plan, full screen */
+#sitePlanSheet:not([hidden]) {
+  pointer-events: auto;
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: calc(12px + env(safe-area-inset-top)) 4vw calc(16px + env(safe-area-inset-bottom));
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+
+#sitePlanSheet p {
+  margin: 0;
+}
+
+#sitePlanCanvas {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 1.5px solid var(--outline);
+  border-radius: 22px;
+  box-sizing: border-box;
+  cursor: crosshair;
+}
+
+#closeSitePlan {
+  padding: 9px 28px;
+}
+
+/* ---------- Phones: smaller text and controls, a shorter feed ---------- */
+
+@media (max-width: 600px) {
+  :root {
+    --fs: 0.8;
+  }
+
+  #promptForm button {
+    padding: 7px 14px;
+  }
+
+  #profileButton .avatar {
+    width: 26px;
+    height: 26px;
+  }
+
+  #activityFeed:not([hidden]) {
+    top: calc(2.5vh + 110px + env(safe-area-inset-top));
+    padding: 6px 12px;
+  }
+
+  /* Collapsed, only the last two events */
+  #activityFeed:not(.expanded) li:nth-last-child(n+3) {
+    display: none;
+  }
+
+  #profileMenu:not([hidden]) {
+    top: calc(2.5vh + 110px + env(safe-area-inset-top));
+  }
+
+  #miniMap:not([hidden]) {
+    width: 88px;
+    height: 88px;
+    border-radius: 18px;
+  }
+
+  #joystick:not([hidden]) {
+    width: 96px;
+    height: 96px;
+  }
+
+  #joystick div {
+    width: 34px;
+    height: 34px;
+  }
+
+  #birdButton:not([hidden]) {
+    left: calc(4vw + 104px);
+    bottom: calc(6vh + 52px + env(safe-area-inset-bottom));
+    width: 42px;
+    height: 42px;
+  }
+
+  #birdButton svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  #viewToggle button {
+    width: 64px;
+    padding: 6px 0;
+  }
+
+  #proposalsButton:not([hidden]) {
+    bottom: calc(6vh + 42px + env(safe-area-inset-bottom));
+    padding: 5px 14px;
+  }
+
+  .popup:not([hidden]) {
+    width: min(290px, calc(100vw - 32px));
+    padding: 8px;
+  }
+
+  .popup header button {
+    width: 26px;
+    height: 26px;
+  }
+
+  #proposalBubble .card {
+    min-height: 0;
+    padding: 9px 12px;
+  }
+
+  .sheet button,
+  .popup button,
+  #profileMenu button,
+  #focusBar button {
+    padding: 7px 14px;
+  }
 }

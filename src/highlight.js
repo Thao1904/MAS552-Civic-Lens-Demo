@@ -1,7 +1,7 @@
 // A pulsing ring on the ground around one object, so it's clear which object the info panel or
 // the proposals list is talking about. Lives in the site frame, so sizes are in meters.
 
-const COLOR = '#5ac8fa'
+const COLOR = '#4ea8ff'
 const MARGIN_M = 0.15     // ring distance from the object's widest point
 const MIN_RADIUS_M = 0.4
 const PULSE_MS = 400      // period of the pulse, divided by 2π
