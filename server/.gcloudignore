@@ -1,0 +1,7 @@
+# What not to upload when Cloud Run builds the backend from this folder
+.venv/
+server/
+generated/
+__pycache__/
+*.pyc
+.gcloudignore

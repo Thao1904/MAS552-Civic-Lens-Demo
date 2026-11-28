@@ -1,0 +1,72 @@
+# Deploys the backend (server/) to Google Cloud Run whenever it changes on main, or when run by
+# hand from the Actions tab. GitHub signs in to Google with Workload Identity Federation, so no
+# Google key is stored anywhere; the API keys stay in Secret Manager and are mounted into the
+# running service under /secrets (server/keys.py). One-time setup: docs/cloud-run-setup.md.
+#
+# Repo variables (Settings → Secrets and variables → Actions → Variables):
+#   GCP_REGION        e.g. us-east1
+#   GCP_WIF_PROVIDER  projects/<number>/locations/global/workloadIdentityPools/github/providers/civic-lens
+#   GCP_DEPLOY_SA     github-deployer@<project>.iam.gserviceaccount.com
+#   GCP_RUNTIME_SA    civic-lens-api@<project>.iam.gserviceaccount.com
+#   SECRET_ANTHROPIC, SECRET_TRIPO, SECRET_POLYPIZZA, SECRET_SUPABASE_PROJECT,
+#   SECRET_SUPABASE_PUBLISHABLE, SECRET_SUPABASE_SECRET  only if your secrets in Secret Manager
+#                     are not named as below
+
+name: Deploy backend to Cloud Run
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - '.github/workflows/deploy-backend.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: backend
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Sign in to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - name: Build and deploy to Cloud Run
+        id: deploy
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: civic-lens-api
+          region: ${{ vars.GCP_REGION }}
+          source: ./server
+          flags: >-
+            --service-account=${{ vars.GCP_RUNTIME_SA }}
+            --allow-unauthenticated
+            --max-instances=3
+            --timeout=120
+          # Each secret in its own folder: /secrets/<name>/value (server/keys.py)
+          secrets: |-
+            /secrets/anthropic-api-key/value=${{ vars.SECRET_ANTHROPIC || 'anthropic-api' }}:latest
+            /secrets/tripoai-api-key/value=${{ vars.SECRET_TRIPO || 'tripoai-api' }}:latest
+            /secrets/polypizza-api-key/value=${{ vars.SECRET_POLYPIZZA || 'polypizza-api' }}:latest
+            /secrets/supabase-project-id/value=${{ vars.SECRET_SUPABASE_PROJECT || 'supabase-projectid' }}:latest
+            /secrets/supabase-publishable-key/value=${{ vars.SECRET_SUPABASE_PUBLISHABLE || 'supabase-publishable-key' }}:latest
+            /secrets/supabase-secret-key/value=${{ vars.SECRET_SUPABASE_SECRET || 'supabase-key' }}:latest
+
+      - name: Check it answers
+        run: |
+          echo "Backend URL: ${{ steps.deploy.outputs.url }}"
+          curl --fail --silent --show-error "${{ steps.deploy.outputs.url }}/api/health"
+          echo
+          echo "Set the repo variable BACKEND_URL to ${{ steps.deploy.outputs.url }} (once), then rerun 'Deploy to GitHub Pages'."

@@ -309,9 +309,14 @@ only with people you trust and stop the tunnel when you are done.
 
 ## Deployment
 
-Pushing `main` deploys the front end to GitHub Pages (see `.github/workflows/deploy.yml`). Pages
-only serves static files, so the backend must be hosted separately; set `API_BASE` in
-`src/prompt-ui.js` to its URL.
+Pushing `main` deploys the front end to GitHub Pages (`.github/workflows/deploy.yml`). Pages only
+serves static files, so the backend runs on Google Cloud Run, deployed by
+`.github/workflows/deploy-backend.yml` whenever `server/` changes on `main`. Its API keys live in
+Google Secret Manager, and the site finds it through the repo variable `BACKEND_URL`. One-time
+setup: [docs/cloud-run-setup.md](docs/cloud-run-setup.md).
+
+The backend's paid endpoints (model search and generation, materials, trees) only serve
+signed-in users of the app: the site sends the user's Supabase token (`server/auth.py`).
 
 ## Attribution
 

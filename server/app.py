@@ -10,11 +10,12 @@ from uuid import UUID
 
 import anthropic
 import httpx
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+import auth
 import llm_router
 import polypizza
 import supabase_project
@@ -22,10 +23,15 @@ import tripo
 
 app = FastAPI(title="Civic Lens API")
 
-# The deployed front end (GitHub Pages) lives on a different origin than this server
+# The deployed front end (GitHub Pages) lives on a different origin than this server. Any origin
+# may call it, since the endpoints that cost money need a signed-in user's token (auth.py) and
+# no cookies are involved.
 app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"]
 )
+
+# Endpoints that call Claude or Tripo: signed-in users of the app only
+signed_in = [Depends(auth.require_user)]
 
 log = logging.getLogger("civic-lens")
 
@@ -50,7 +56,7 @@ class ResolveRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=200)
 
 
-@app.post("/api/resolve")
+@app.post("/api/resolve", dependencies=signed_in)
 async def resolve(request: ResolveRequest) -> dict:
     """Turn a description into a placeable model: how to stand it upright, its target height,
     a short label, its credit line, and either its GLB URL (library) or a job id to poll
@@ -95,7 +101,7 @@ class EditRequest(BaseModel):
     material: dict | None = None  # the current material's recipe, if the building shows one
 
 
-@app.post("/api/edit")
+@app.post("/api/edit", dependencies=signed_in)
 async def edit(request: EditRequest) -> dict:
     """Turn a description of a change to a building ("terracotta, 3 floors taller") into its new
     colour, material and height. "color" is a #rrggbb tint, or null for none, and is left out
@@ -136,7 +142,7 @@ class TreeRequest(BaseModel):
     current: dict | None = None  # the user's tree already proposed here, if any
 
 
-@app.post("/api/tree")
+@app.post("/api/tree", dependencies=signed_in)
 async def tree(request: TreeRequest) -> dict:
     """Turn a description of a tree ("a Japanese maple in autumn") into a recipe for the tree
     generator (src/trees/tree-builder.js). "tree" is null when the description isn't a tree the
@@ -153,6 +159,12 @@ async def tree(request: TreeRequest) -> dict:
     return {"tree": recipe, "summary": plan.summary}
 
 
+@app.get("/api/health")
+def health() -> dict:
+    """For checking that the server is up (no sign-in needed)."""
+    return {"ok": True}
+
+
 @app.get("/api/supabase-config")
 def supabase_config() -> dict:
     """Connection details for the shared object store, read from the secrets folder so they
@@ -163,7 +175,7 @@ def supabase_config() -> dict:
         raise HTTPException(503, str(err)) from err
 
 
-@app.get("/api/jobs/{job_id}")
+@app.get("/api/jobs/{job_id}", dependencies=signed_in)
 async def job(job_id: UUID) -> dict:
     """Report a generation job's progress; once it succeeds, includes the model's URL."""
     return await tripo.check(str(job_id))

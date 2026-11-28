@@ -1,7 +1,8 @@
 """The Supabase project that holds shared objects and generated models (supabase/schema.sql).
 
 Settings come from "Supabase Settings.txt" in the secrets folder: PROJECT_ID (the project's
-URL or ref), PUBLISHABLE_KEY and SECRET_KEY. The publishable key is meant for browsers, where
+URL or ref), PUBLISHABLE_KEY and SECRET_KEY. On Cloud Run they are three separate secrets
+instead. The publishable key is meant for browsers, where
 row-level security protects the data, so it is handed to the front end at runtime instead of
 being committed. The secret key bypasses row-level security and never leaves this server.
 """
@@ -10,11 +11,20 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from keys import read_settings
+from keys import read_key, read_settings
 
 MODELS_BUCKET = "models"
 
-_SETTINGS = read_settings("Supabase Settings.txt")
+# On Cloud Run each setting is a secret of its own (.github/workflows/deploy-backend.yml)
+_SEPARATE = {
+    "PROJECT_ID": "Supabase Project ID.txt",
+    "PUBLISHABLE_KEY": "Supabase Publishable Key.txt",
+    "SECRET_KEY": "Supabase Secret Key.txt",
+}
+
+_SETTINGS = read_settings("Supabase Settings.txt") or {
+    name: value for name, filename in _SEPARATE.items() if (value := read_key(filename))
+}
 
 
 def _project_url() -> str | None:

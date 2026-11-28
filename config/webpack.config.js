@@ -1,4 +1,5 @@
 const path = require('path')
+const webpack = require('webpack')
 const HtmlWebpackPlugin = require('html-webpack-plugin')
 const CopyWebpackPlugin = require('copy-webpack-plugin')
 
@@ -79,6 +80,11 @@ const config = {
     publicPath: '/',
   },
   plugins: [
+    // The hosted backend's address (src/api.js), from the BACKEND_URL environment variable when
+    // building; the GitHub Pages workflow sets it from the repo variable of the same name
+    new webpack.DefinePlugin({
+      'process.env.BACKEND_URL': JSON.stringify(process.env.BACKEND_URL || ''),
+    }),
     new HtmlWebpackPlugin({
       template: path.join(srcPath, 'index.html'),
       filename: 'index.html',

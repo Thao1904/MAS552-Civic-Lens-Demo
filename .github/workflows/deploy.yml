@@ -34,6 +34,9 @@ jobs:
 
       - name: Build
         run: npm run build
+        env:
+          # The hosted backend (Cloud Run), from the repo variable; see docs/cloud-run-setup.md
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

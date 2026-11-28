@@ -9,7 +9,7 @@
 
 import {createClient} from '@supabase/supabase-js'
 
-import {api} from './api'
+import {api, setTokenSource} from './api'
 import {toast} from './toast'
 
 const USERNAME = /^[A-Za-z0-9_-]{3,24}$/
@@ -137,6 +137,11 @@ const showEntryScreen = () => new Promise((resolve) => {
 export const logIn = async () => {
   const {url, publishableKey} = await api('/api/supabase-config')
   account.db = createClient(url, publishableKey)
+  // The backend's paid calls need the signed-in user's token (server/auth.py)
+  setTokenSource(async () => {
+    const {data: {session}} = await account.db.auth.getSession()
+    return session && session.access_token
+  })
 
   // A saved session can outlive its user (e.g. deleted in the dashboard), so ask the server
   const {data: {session}} = await account.db.auth.getSession()
