@@ -24,6 +24,11 @@ export const highlightComponent = {
 
   // Rings an object, sized to its footprint in site meters
   show(entry) {
+    // A circled note's own white loop already marks it
+    if (entry.row.kind === 'note') {
+      this.clear()
+      return
+    }
     const box = new THREE.Box3().setFromObject(entry.el.object3D)
     const scale = this.frame.getWorldScale(new THREE.Vector3()).x
     const size = box.isEmpty() ? new THREE.Vector3() : box.getSize(new THREE.Vector3()).divideScalar(scale)

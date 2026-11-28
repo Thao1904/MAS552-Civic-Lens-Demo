@@ -17,6 +17,7 @@ import {highlightComponent} from './highlight'
 import {buildingEditsComponent} from './building-edits'
 import {streetItemsComponent} from './street-items'
 import {proposalBubbleComponent} from './proposal-bubble'
+import {circleNotesComponent} from './circle-notes'
 import {cityNavComponent} from './city/city-nav'
 import {cityTreesComponent} from './city/city-trees'
 import {sitePlanComponent} from './city/site-plan'
@@ -36,6 +37,7 @@ AFRAME.registerComponent('highlight', highlightComponent)
 AFRAME.registerComponent('building-edits', buildingEditsComponent)
 AFRAME.registerComponent('street-items', streetItemsComponent)
 AFRAME.registerComponent('proposal-bubble', proposalBubbleComponent)
+AFRAME.registerComponent('circle-notes', circleNotesComponent)
 AFRAME.registerComponent('city-nav', cityNavComponent)
 AFRAME.registerComponent('city-trees', cityTreesComponent)
 AFRAME.registerComponent('site-plan', sitePlanComponent)

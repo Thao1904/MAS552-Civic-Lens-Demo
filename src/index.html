@@ -29,6 +29,8 @@
 </div>
 
 <div class="over">
+  <!-- The lasso's drawing layer (circle-notes.js): takes presses only while drawing -->
+  <canvas id="lassoLayer" aria-hidden="true"></canvas>
   <span id="toast"></span>
   <!-- Profile chip, top left (account.js): avatar, username and the unread count
        (notifications.js). It opens the profile menu: account, notifications, log out. -->
@@ -65,6 +67,27 @@
     <svg class="to-bird" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 7.5l9 4.5 9-4.5L12 3Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg>
     <svg class="to-walk" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.5" r="2"/><path d="m9 21 2-6-2-3 1-4h4l2 4h3"/><path d="m13 15 2 6"/><path d="M10 8 7 11"/></svg>
   </button>
+  <!-- Lasso: draw a loop around part of the city to comment on it (circle-notes.js) -->
+  <button id="lassoButton" type="button" hidden aria-pressed="false"
+    aria-label="Circle something to comment on" title="Circle something to comment on">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5c4.4 0 8 2.4 8 5.4s-3.6 5.4-8 5.4-8-2.4-8-5.4 3.6-5.4 8-5.4Z" stroke-dasharray="3 2.4"/><path d="M7.2 14.2c-1.4 1.2-1.2 3 .5 3.8 1.4.6 2.2 1.6 2 2.9"/></svg>
+  </button>
+  <!-- The comment for a loop just drawn, over the loop (circle-notes.js) -->
+  <div id="noteBox" class="popup" hidden>
+    <header>
+      <h2>New note</h2>
+      <button type="button" class="close" aria-label="Discard">×</button>
+    </header>
+    <p class="summary"></p>
+    <form id="noteForm">
+      <textarea id="noteText" maxlength="280" rows="3" required
+        placeholder="What do you notice, or what would you change here?"></textarea>
+      <div class="actions">
+        <button type="submit">Post</button>
+        <button type="button" class="cancel">Cancel</button>
+      </div>
+    </form>
+  </div>
   <div id="sitePlanSheet" hidden>
     <p>Tap a spot to go there</p>
     <canvas id="sitePlanCanvas"></canvas>
@@ -204,7 +227,8 @@
      layer. proposals-list hides, solos or compares proposals, and highlight rings the object
      being looked at, and building-edits recolours and stretches buildings for proposed changes
      to them, street-items swaps street furniture and trees for proposed replacements, and
-     proposal-bubble flips through the proposals for one place. Buildings (photo textures) and the ground plan (flat colours) are unlit, so
+     proposal-bubble flips through the proposals for one place, and circle-notes lets people
+     circle part of the city and comment on it. Buildings (photo textures) and the ground plan (flat colours) are unlit, so
      only placed objects, trees and street furniture use the lights. -->
 <template id="sceneTemplate">
 <a-scene
@@ -222,6 +246,7 @@
   building-edits
   street-items
   proposal-bubble
+  circle-notes
   city-nav
   site-plan
   renderer="colorManagement: true; maxCanvasWidth: 1920; maxCanvasHeight: 1920"

@@ -12,7 +12,9 @@ const FEED_SIZE = 20
 const COLLAPSED_SIZE = 3
 
 const VERBS = {
-  publish: label => `proposed ${/^[aeiou]/i.test(label) ? 'an' : 'a'} ${label}`,
+  // A circled note's label is "note on the bench": "maria left a note on the bench"
+  publish: label => (/^note\b/.test(label) ? `left a ${label}`
+    : `proposed ${/^[aeiou]/i.test(label) ? 'an' : 'a'} ${label}`),
   update: label => `updated the ${label}`,
   unpublish: label => `removed the ${label}`,
   comment: label => `commented on the ${label}`,

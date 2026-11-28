@@ -108,15 +108,20 @@ export const objectMenuComponent = {
       return
     }
     this.el.components['proposal-bubble'].close()
+    // Opening a circled note shows it from where its author drew it (not again when it redraws)
+    if (row.kind === 'note' && this.entry !== entry) this.el.components['circle-notes'].replay(entry)
     this.entry = entry
     const objects = this.el.components['shared-objects']
     const mine = objects.isMine(row)
     const common = row.layer === 'common'
     const name = row.label || row.prompt
 
-    // All user text goes in with textContent, never as HTML
+    // All user text goes in with textContent, never as HTML. A circled note's label already
+    // says what it is ("note on the bench"), and its comment is its reason.
+    const note = row.kind === 'note'
+    const heading = note ? name.charAt(0).toUpperCase() + name.slice(1) : `Proposed: ${name}`
     if (common) {
-      this.title.textContent = `Proposed: ${name}`
+      this.title.textContent = heading
       const when = timeAgo(row.published_at || row.created_at)
       this.byline.textContent = mine ? `by you · ${when}` : when
       if (!mine) {
@@ -125,10 +130,10 @@ export const objectMenuComponent = {
         })
       }
     } else {
-      this.title.textContent = name
+      this.title.textContent = note ? heading : name
       this.byline.textContent = 'Private · only you see it'
     }
-    this.reason.textContent = common && row.reason ? `“${row.reason}”` : ''
+    this.reason.textContent = (common || note) && row.reason ? `“${row.reason}”` : ''
     this.reason.hidden = !this.reason.textContent
 
     this.actions.replaceChildren(...this.buttons(entry, () => this.close()))
@@ -181,6 +186,7 @@ export const objectMenuComponent = {
     if (this.menu.hidden) return
     this.menu.hidden = true
     this.entry = null
+    this.el.components['circle-notes'].leave()
     this.el.components.feedback.hide()
     this.el.components.highlight.clear()
   },

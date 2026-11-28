@@ -25,6 +25,7 @@
 import {account} from './account'
 import {SITE} from './config/site'
 import {buildTree} from './trees/tree-builder'
+import {buildNoteMesh} from './circle-notes'
 
 const SAVE_INTERVAL_MS = 150  // while dragging, other phones see the move at most this often
 const PRIVATE_OPACITY = 0.55  // private objects are see-through, so it's clear they aren't shared
@@ -163,6 +164,28 @@ export const sharedObjectsComponent = {
     this.upsert(data)
   },
 
+  // Saves a circled note (circle-notes.js) and publishes it, so it appears in the activity feed
+  // like any proposal; returns its entry
+  async createNote({shape, center, label, comment}) {
+    const {data, error} = await this.db.from('objects').insert({
+      site_id: SITE.siteId,
+      layer: 'private',
+      kind: 'note',
+      label,
+      reason: comment,
+      height_m: 0,
+      pos_x: center[0],
+      pos_y: center[1],
+      pos_z: center[2],
+      shape,
+    }).select().single()
+    if (error) throw error
+    this.upsert(data)
+    const entry = this.objects.get(data.id)
+    await this.edit(entry, {layer: 'common'})
+    return entry
+  },
+
   // Saves a new private change to a building (building-edits.js) and returns its entry
   async createEdit(fields) {
     const {data, error} = await this.db.from('objects').insert({
@@ -281,6 +304,10 @@ export const sharedObjectsComponent = {
 
   // Creates or updates the entity for a row
   upsert(row) {
+    if (row.kind === 'note') {
+      this.upsertNote(row)
+      return
+    }
     if (row.kind === 'edit') {
       if (isItem(row.target)) this.upsertReplacement(row)
       else this.upsertEdit(row)
@@ -358,6 +385,35 @@ export const sharedObjectsComponent = {
     }
     el.dataset.objectId = row.id
     el.object3D.visible = false
+    this.objects.set(row.id, entry)
+    this.frame.appendChild(el)
+    this.show(entry)
+    this.el.emit('object-added', {entry})
+  },
+
+  // A circled note is a pin and a ring on the ground at what was circled (circle-notes.js).
+  // Tapping it opens the note.
+  upsertNote(row) {
+    const known = this.objects.get(row.id)
+    const entry = known || {row, el: document.createElement('a-entity'), loaded: true, shown: false}
+    const described = known && ['layer', 'label', 'reason'].some(key => known.row[key] !== row[key])
+    const newShape = !known || JSON.stringify(known.row.shape) !== JSON.stringify(row.shape)
+    entry.row = row
+    const {el} = entry
+    el.object3D.position.set(row.pos_x, row.pos_y, row.pos_z)
+    if (newShape) el.setObject3D('mesh', buildNoteMesh(row.shape))
+    if (known) {
+      if (described) this.el.emit('object-described', {entry})
+      this.show(entry)
+      return
+    }
+    el.dataset.objectId = row.id
+    el.object3D.visible = false
+    el.addEventListener('click', () => {
+      const nav = this.el.components['city-nav']
+      if (nav && nav.wasDrag) return  // looking around, not a tap
+      this.el.components['object-menu'].open(entry)
+    })
     this.objects.set(row.id, entry)
     this.frame.appendChild(el)
     this.show(entry)

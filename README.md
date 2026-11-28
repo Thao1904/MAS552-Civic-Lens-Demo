@@ -209,6 +209,19 @@ they stand; **×** closes it and the place keeps showing the one you were on. Ta
 its info panel (reactions, comments, the owner's buttons); the last card proposes your own, or
 changes yours (`src/proposal-bubble.js`).
 
+#### Circled notes
+
+The lasso button (above bird's-eye) turns a drag into drawing: circle part of the city, write a
+comment and **Post**. In the city a note shows as a mint pin on a thin beam of light over what was circled,
+which reads cleanly from any angle. Tapping the pin opens the note: the camera glides to where its
+author stood and their stroke is redrawn over the view, exactly as drawn. Closing the note glides
+you back to where you were, unless you moved on from that view yourself. The note has reactions, comments and the owner's
+buttons like any proposal. What was inside the loop (buildings, street items and trees, placed
+objects) names it, e.g. "note on the bench and 2 trees". A note is a row in `objects`
+(`kind = 'note'`, the comment in `reason`; `shape` holds the author's view, the stroke as
+directions from it, what was circled and the pin's height), so the activity feed ("maria left a
+note on the bench"), notifications and the Proposals list work for it (`src/circle-notes.js`).
+
 Row-level security in the database lets only owners change or delete objects.
 
 #### Supabase setup (once)
@@ -218,7 +231,7 @@ Row-level security in the database lets only owners change or delete objects.
    `accounts.sql` (profiles), `proposals.sql` (label, reason and publish time),
    `feedback.sql` (reactions and comments), `notifications.sql`, `activity.sql`,
    `hidden.sql` (personal hiding), `edits.sql` (changes to buildings), `textures.sql`
-   (facade materials), then `materials.sql` (materials described in words).
+   (facade materials), `materials.sql` (materials described in words), then `notes.sql` (circled notes).
 2. In Authentication → Sign In / Providers, enable **Allow anonymous sign-ins**, and under
    Email turn **off** "Confirm email" (usernames sign in with made-up addresses).
 3. Put the project settings in `secrets/Supabase Settings.txt` (see below).

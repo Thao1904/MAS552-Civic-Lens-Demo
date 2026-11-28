@@ -465,7 +465,7 @@ export const cityNavComponent = {
     if (this.mode === 'walk') {
       const w = this.walk
       Object.assign(this.bird, {x: w.x, z: w.z, yaw: w.yaw})
-      this.mode = 'bird'
+      this.setMode('bird')
       this.marker.position.set(w.x, this.city.groundY(w.x, w.z), w.z)
       this.marker.visible = true
       this.startTransition(this.birdPose(), VIEWS.bird)
@@ -474,14 +474,10 @@ export const cityNavComponent = {
       const b = this.bird
       const spot = this.city.nearestStandable(b.x, b.z, BODY_RADIUS_M) || this.walk
       Object.assign(this.walk, {x: spot.x, z: spot.z, yaw: b.yaw, pitch: 0, eyeY: null})
-      this.mode = 'walk'
+      this.setMode('walk')
       this.marker.visible = false
       this.startTransition(this.walkPose(), VIEWS.walk)
     }
-    this.birdButton.dataset.mode = this.mode
-    this.birdButton.setAttribute('aria-label', this.mode === 'bird' ? 'Walk here' : "Bird's-eye view")
-    this.birdButton.title = this.birdButton.getAttribute('aria-label')
-    this.el.emit('nav-mode-changed', {mode: this.mode})
   },
 
   // Goes to a spot on the site (from the site plan): walking, to the nearest place you can stand;
@@ -507,7 +503,8 @@ export const cityNavComponent = {
   // in the upper half of the view so the info panel doesn't cover it. From above, the view
   // centers on it and zooms in.
   flyTo(entry) {
-    if (!this.ready) return
+    // A circled note shows itself from its author's view when it opens (circle-notes.js)
+    if (!this.ready || entry.row.kind === 'note') return
     const {x, z, radius, height} = this.measure(entry)
     if (this.mode === 'bird') {
       this.panBird(x - this.bird.x, z - this.bird.z)
@@ -622,6 +619,45 @@ export const cityNavComponent = {
     this.lensAspect = camera.aspect
     camera.fov = fovForLens(lensMM, camera.aspect)
     camera.updateProjectionMatrix()
+  },
+
+  // The view as it is now, to come back to later (a circled note saves its author's view)
+  viewState() {
+    const r = n => Math.round(n * 1000) / 1000
+    if (this.mode === 'walk') {
+      const w = this.walk
+      return {mode: 'walk', x: r(w.x), z: r(w.z), yaw: r(w.yaw), pitch: r(w.pitch)}
+    }
+    const b = this.bird
+    return {mode: 'bird', x: r(b.x), z: r(b.z), yaw: r(b.yaw), distance: r(b.distance)}
+  },
+
+  // Glides back to a view saved by viewState, switching between walking and bird's-eye if needed
+  showView(view) {
+    if (!this.ready) return
+    if (view.mode === 'bird') {
+      Object.assign(this.bird, {x: view.x, z: view.z, yaw: view.yaw, distance: view.distance})
+      if (this.mode !== 'bird') {
+        this.marker.position.set(this.walk.x, this.city.groundY(this.walk.x, this.walk.z), this.walk.z)
+        this.marker.visible = true
+      }
+      this.setMode('bird')
+      this.startTransition(this.birdPose(), VIEWS.bird, {hop: true})
+    } else {
+      Object.assign(this.walk, {x: view.x, z: view.z, yaw: view.yaw, pitch: view.pitch, eyeY: null})
+      this.marker.visible = false
+      this.setMode('walk')
+      this.startTransition(this.walkPose(), VIEWS.walk, {hop: true})
+    }
+  },
+
+  setMode(mode) {
+    if (this.mode === mode) return
+    this.mode = mode
+    this.birdButton.dataset.mode = mode
+    this.birdButton.setAttribute('aria-label', mode === 'bird' ? 'Walk here' : "Bird's-eye view")
+    this.birdButton.title = this.birdButton.getAttribute('aria-label')
+    this.el.emit('nav-mode-changed', {mode})
   },
 
   // Where you are (walking) or the middle of the view (bird's-eye), for the site plan
