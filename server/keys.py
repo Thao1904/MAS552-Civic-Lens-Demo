@@ -18,9 +18,10 @@ from pathlib import Path
 
 # The secrets folder sits next to the repo (City Science/secrets). Only its *path* can be
 # overridden, e.g. when the folder is mounted into a container at a different location.
-SECRETS_DIR = Path(
-    os.environ.get("CIVIC_LENS_SECRETS_DIR", Path(__file__).resolve().parents[2] / "secrets")
-)
+# (The default is worked out only when needed: in the Cloud Run container this file is
+# /app/keys.py, which has no folder two levels up.)
+_override = os.environ.get("CIVIC_LENS_SECRETS_DIR")
+SECRETS_DIR = Path(_override) if _override else Path(__file__).resolve().parents[2] / "secrets"
 
 # Matches a single `NAME="value"` line
 _ASSIGNMENT = re.compile(r"""^\s*\w+\s*=\s*["']?(.*?)["']?\s*$""")
