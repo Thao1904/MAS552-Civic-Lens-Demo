@@ -103,6 +103,7 @@
         <option value="newest">Newest</option>
         <option value="liked">Most liked</option>
         <option value="discussed">Most discussed</option>
+        <option value="ai">AI pick</option>
       </select>
       <select id="proposalFilter" aria-label="Filter">
         <option value="everyone">Everyone</option>
@@ -112,6 +113,20 @@
     </p>
     <ol id="proposalList"></ol>
     <div><button id="closeProposals" type="button">Close</button></div>
+  </div>
+  <!-- AI synthesis (ai-synthesis.js): the recommended plan for each place, the inputs it
+       gathered and each person's idea; its tags float over the places in the city -->
+  <div id="aiTags" hidden></div>
+  <button id="synthButton" type="button" hidden>AI synthesis</button>
+  <div id="synthSheet" class="sheet" hidden>
+    <h2>AI synthesis</h2>
+    <nav id="synthPlaces" aria-label="Places"></nav>
+    <section id="synthBody"></section>
+    <footer>
+      <label><input id="simToggle" type="checkbox"> Simulated voices</label>
+      <label><input id="aiLayerToggle" type="checkbox"> Show in the city</label>
+    </footer>
+    <div><button id="closeSynth" type="button">Close</button></div>
   </div>
   <!-- While soloing or comparing: the A/B switch and Show all -->
   <div id="focusBar" hidden></div>
@@ -228,7 +243,8 @@
      being looked at, and building-edits recolours and stretches buildings for proposed changes
      to them, street-items swaps street furniture and trees for proposed replacements, and
      proposal-bubble flips through the proposals for one place, and circle-notes lets people
-     circle part of the city and comment on it. Buildings (photo textures) and the ground plan (flat colours) are unlit, so
+     circle part of the city and comment on it. ai-synthesis ranks the proposals for each place
+     and merges them into one recommended plan, with simulated voices to fill the demo. Buildings (photo textures) and the ground plan (flat colours) are unlit, so
      only placed objects, trees and street furniture use the lights. -->
 <template id="sceneTemplate">
 <a-scene
@@ -242,6 +258,7 @@
   notifications
   activity-feed
   proposals-list
+  ai-synthesis
   highlight
   building-edits
   street-items

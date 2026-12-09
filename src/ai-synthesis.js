@@ -1,0 +1,492 @@
+// AI synthesis: gathers the proposals for each place, ranks them and merges them into one
+// recommended plan, shown as a shared layer in the city and in the AI synthesis panel.
+//
+// - Open lots (config/open-lots.js) are outlined on the ground; every other group of proposals
+//   is a place too. Each place gets a floating tag: "AI · Playground park + Weekend market,
+//   72% support". Tapping it opens the panel on that place.
+// - The panel shows the recommended plan (one idea picked, two combined, or a third option that
+//   blends two that pull apart), the objection it has to answer, and the inputs gathered, one row
+//   per theme. Tapping a theme dives into each person's idea: their reason, likes and comments,
+//   and "Show me" flies there (a real proposal also opens its info panel).
+// - Simulated voices (simulated-voices.js) add made-up neighbours' ideas to the open lots, drawn
+//   as neon outlines with tags, and a few likes and comments to real proposals. They are never
+//   saved, always marked, and can be switched off in the panel.
+//
+// The ranking and the merge are rules in ai-ranking.js, standing in for a model.
+
+import {account, usernameOf} from './account'
+import {THEMES, themeOf, synthesize, groupIntoPlaces, FACTOR_TEXT} from './ai-ranking'
+import {openLots} from './config/open-lots'
+import {simulatedOn, setSimulatedOn, simulatedLotIdeas, simulatedFeedback} from './simulated-voices'
+import {toast} from './toast'
+
+const LOT_COLOR = '#5ef2ff'
+const TAG_MAX_DISTANCE_M = 350
+const PLACE_TAG_HEIGHT_M = 9
+const REFRESH_MS = 60e3
+const LAYER_KEY = 'civicLens.aiLayer'
+
+const MODE_TEXT = {pick: 'Picked the strongest idea', combine: 'Combined two ideas',
+  third: 'Third option from two that pull apart', none: ''}
+
+// Builds an element: h('p', {class: 'x', text: 'y'}, children). User text only ever goes in as
+// textContent.
+const h = (tag, {text, class: className, title, ...attributes} = {}, children = []) => {
+  const el = document.createElement(tag)
+  if (className) el.className = className
+  if (text !== undefined) el.textContent = text
+  if (title) el.title = title
+  for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, value)
+  el.append(...children)
+  return el
+}
+
+const storedLayerOn = () => {
+  try {
+    return localStorage.getItem(LAYER_KEY) !== 'off'
+  } catch {
+    return true
+  }
+}
+
+// Neon outline of a box w × h × d meters, standing on its base, with a faint fill
+const neonBox = ({w, h: height, d}, color) => {
+  const group = new THREE.Group()
+  const geometry = new THREE.BoxGeometry(w, height, d)
+  geometry.translate(0, height / 2, 0)
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry),
+    new THREE.LineBasicMaterial({color, transparent: true, opacity: 0.95, toneMapped: false}))
+  const fill = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+  }))
+  group.add(fill, edges)
+  return group
+}
+
+export const aiSynthesisComponent = {
+  init() {
+    this.button = document.getElementById('synthButton')
+    this.sheet = document.getElementById('synthSheet')
+    this.placeNav = document.getElementById('synthPlaces')
+    this.body = document.getElementById('synthBody')
+    this.simToggle = document.getElementById('simToggle')
+    this.layerToggle = document.getElementById('aiLayerToggle')
+    this.tagLayer = document.getElementById('aiTags')
+    this.frame = document.getElementById('siteFrame').object3D
+
+    this.lots = openLots()
+    this.places = []        // {id, name, lot, x, z, radius, ideas, synth}
+    this.current = null     // the place shown in the panel
+    this.dive = null        // the theme being read in depth, or null
+    this.tags = []          // {el, point (site frame), place, idea}
+    this.layerOn = storedLayerOn()
+    this.view = 'both'
+    this.city = null
+    this.refreshing = null
+
+    this.group = new THREE.Group()
+    this.ghosts = new THREE.Group()  // simulated ideas' outlines
+    this.group.add(this.ghosts)
+    this.frame.add(this.group)
+
+    this.button.addEventListener('click', () => this.open())
+    document.getElementById('closeSynth').addEventListener('click', () => this.close())
+    this.simToggle.checked = simulatedOn()
+    this.simToggle.addEventListener('change', () => {
+      setSimulatedOn(this.simToggle.checked)
+      this.refresh()
+    })
+    this.layerToggle.checked = this.layerOn
+    this.layerToggle.addEventListener('change', () => {
+      this.layerOn = this.layerToggle.checked
+      try {
+        localStorage.setItem(LAYER_KEY, this.layerOn ? 'on' : 'off')
+      } catch {
+        // remembered until the page reloads
+      }
+      this.updateVisibility()
+    })
+
+    this.el.addEventListener('city-ready', ({detail}) => {
+      this.city = detail.city
+      this.objects = this.el.components['shared-objects']
+      this.nav = this.el.components['city-nav']
+      this.buildLotOutlines()
+      this.button.hidden = false
+      this.refresh()
+      setInterval(() => this.refresh(), REFRESH_MS)
+    }, {once: true})
+    // New, changed or removed proposals change the synthesis (after this change has landed)
+    for (const type of ['object-added', 'object-described', 'object-removed']) {
+      this.el.addEventListener(type, () => this.scheduleRefresh())
+    }
+    this.el.addEventListener('view-changed', ({detail}) => {
+      this.view = detail.view
+      this.updateVisibility()
+    })
+  },
+
+  scheduleRefresh() {
+    clearTimeout(this.refreshTimer)
+    this.refreshTimer = setTimeout(() => this.refresh(), 800)
+  },
+
+  // ---------- data ----------
+
+  // The published proposals as ideas, with their real reactions and comments, plus simulated
+  // ones when simulated voices are on
+  async realIdeas() {
+    if (!this.objects) return []
+    const entries = [...this.objects.objects.values()]
+      .filter(entry => entry.row.layer === 'common' && entry.row.kind !== 'note')
+    const ids = entries.map(entry => entry.row.id)
+    const counts = new Map(ids.map(id => [id, {likes: 0, dislikes: 0, comments: []}]))
+    if (ids.length) {
+      const [reactions, comments] = await Promise.all([
+        account.db.from('reactions').select('object_id, kind').in('object_id', ids),
+        account.db.from('comments').select('object_id, author_id, body').in('object_id', ids),
+      ])
+      for (const {object_id: id, kind} of reactions.data || []) {
+        const count = counts.get(id)
+        if (kind === 'like' || kind === 'love') count.likes++
+        if (kind === 'dislike') count.dislikes++
+      }
+      for (const {object_id: id, author_id: author, body} of comments.data || []) {
+        counts.get(id).comments.push({authorId: author, text: body})
+      }
+    }
+    const withSim = simulatedOn()
+    return Promise.all(entries.map(async (entry) => {
+      const {row} = entry
+      const count = counts.get(row.id)
+      const theme = themeOf(row)
+      const comments = await Promise.all(count.comments.map(async ({authorId, text}) => ({
+        who: authorId === account.userId ? 'you' : await usernameOf(authorId), text,
+      })))
+      const idea = {
+        id: row.id,
+        label: row.label || row.prompt || 'proposal',
+        reason: row.reason || '',
+        author: this.objects.isMine(row) ? 'you' : await usernameOf(row.owner_id),
+        simulated: false,
+        theme,
+        likes: count.likes,
+        dislikes: count.dislikes,
+        realLikes: count.likes,
+        comments,
+        publishedAt: Date.parse(row.published_at || row.created_at) || Date.now(),
+        x: row.pos_x,
+        z: row.pos_z,
+        entry,
+      }
+      if (withSim) {
+        const sim = simulatedFeedback(row.id, theme)
+        idea.likes += sim.likes
+        idea.dislikes += sim.dislikes
+        idea.simLikes = sim.likes
+        idea.comments = [...comments, ...sim.comments]
+      }
+      idea.commentCount = idea.comments.length
+      return idea
+    }))
+  },
+
+  async refresh() {
+    if (!this.city) return
+    // One refresh at a time; a request during one runs once it ends
+    if (this.refreshing) {
+      this.again = true
+      return
+    }
+    this.refreshing = (async () => {
+      try {
+        const now = Date.now()
+        const real = await this.realIdeas()
+        const sim = simulatedOn() ? this.lots.flatMap(lot => simulatedLotIdeas(lot, now)) : []
+        this.places = groupIntoPlaces([...real, ...sim], this.lots)
+        for (const place of this.places) place.synth = synthesize(place.ideas, now)
+        if (!this.current || !this.places.some(place => place.id === this.current)) {
+          this.current = this.places[0] && this.places[0].id
+          this.dive = null
+        }
+        this.buildGhosts(sim)
+        this.buildTags()
+        if (!this.sheet.hidden) this.render()
+      } catch (err) {
+        console.warn('AI synthesis', err)
+      }
+    })()
+    await this.refreshing
+    this.refreshing = null
+    if (this.again) {
+      this.again = false
+      this.refresh()
+    }
+  },
+
+  place(id = this.current) {
+    return this.places.find(place => place.id === id)
+  },
+
+  // ---------- the shared layer in the city ----------
+
+  // Each open lot: a band on the ground that follows its slopes
+  buildLotOutlines() {
+    const material = new THREE.MeshBasicMaterial({
+      color: LOT_COLOR, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false,
+      toneMapped: false,
+    })
+    this.outlines = new THREE.Group()
+    for (const lot of this.lots) {
+      const geometry = new THREE.RingGeometry(lot.radius - 0.35, lot.radius, 128, 1)
+      geometry.rotateX(-Math.PI / 2)
+      const position = geometry.attributes.position
+      for (let i = 0; i < position.count; i++) {
+        const x = lot.x + position.getX(i)
+        const z = lot.z + position.getZ(i)
+        position.setY(i, this.city.groundY(x, z) + 0.08)
+      }
+      position.needsUpdate = true
+      const ring = new THREE.Mesh(geometry, material)
+      ring.position.set(lot.x, 0, lot.z)
+      ring.renderOrder = 2
+      this.outlines.add(ring)
+    }
+    this.group.add(this.outlines)
+  },
+
+  // Simulated ideas stand on their lot as neon outlines
+  buildGhosts(ideas) {
+    this.ghosts.clear()
+    this.ghostOf = new Map()
+    for (const idea of ideas) {
+      const box = neonBox(idea.shape, THEMES[idea.theme].color)
+      box.position.set(idea.x, this.city.groundY(idea.x, idea.z), idea.z)
+      this.ghosts.add(box)
+      this.ghostOf.set(idea.id, box)
+    }
+  },
+
+  // A tag over each place (its recommended plan) and over each simulated idea
+  buildTags() {
+    this.tagLayer.replaceChildren()
+    this.tags = []
+    for (const place of this.places) {
+      const {synth} = place
+      if (synth.mode === 'none') continue
+      const el = h('button', {type: 'button', class: 'ai-tag place'}, [
+        h('b', {text: `AI · ${synth.title}`}),
+        h('span', {text: `${synth.support}% support · ${place.ideas.length} idea${place.ideas.length === 1 ? '' : 's'}`}),
+      ])
+      el.addEventListener('click', () => this.open(place.id))
+      const y = this.city.groundY(place.x, place.z) + PLACE_TAG_HEIGHT_M
+      this.addTag(el, new THREE.Vector3(place.x, y, place.z))
+      for (const idea of place.ideas.filter(i => i.simulated)) {
+        const tag = h('button', {type: 'button', class: 'ai-tag idea'}, [
+          h('i', {style: `--c: ${THEMES[idea.theme].color}`}),
+          h('b', {text: idea.label}),
+          h('span', {text: `👍 ${idea.likes} · ${idea.author} · simulated`}),
+        ])
+        tag.addEventListener('click', () => this.open(place.id, idea.theme))
+        const top = this.city.groundY(idea.x, idea.z) + idea.shape.h + 1.2
+        this.addTag(tag, new THREE.Vector3(idea.x, top, idea.z))
+      }
+    }
+    this.updateVisibility()
+  },
+
+  addTag(el, point) {
+    this.tagLayer.append(el)
+    this.tags.push({el, point})
+  },
+
+  updateVisibility() {
+    const on = this.layerOn && this.view !== 'mine'
+    this.group.visible = on
+    this.tagLayer.hidden = !on
+  },
+
+  // Keeps the tags over their points as the camera moves
+  tick() {
+    if (this.tagLayer.hidden || !this.tags.length) return
+    const camera = this.el.camera
+    const rect = this.el.canvas.getBoundingClientRect()
+    const cameraPos = camera.getWorldPosition(new THREE.Vector3())
+    const scale = this.frame.getWorldScale(new THREE.Vector3()).x || 1
+    const world = new THREE.Vector3()
+    for (const {el, point} of this.tags) {
+      world.copy(point)
+      this.frame.localToWorld(world)
+      const far = world.distanceTo(cameraPos) / scale > TAG_MAX_DISTANCE_M
+      world.project(camera)
+      const off = far || world.z > 1 || Math.abs(world.x) > 1.2 || Math.abs(world.y) > 1.2
+      el.style.display = off ? 'none' : ''
+      if (off) continue
+      const x = rect.left + (world.x + 1) / 2 * rect.width
+      const y = rect.top + (1 - world.y) / 2 * rect.height
+      // The tag's line (CSS ::after, 14px) ends on the point
+      el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y) - 14}px) translate(-50%, -100%)`
+    }
+  },
+
+  // ---------- the panel ----------
+
+  open(placeId, theme = null) {
+    if (placeId) this.current = placeId
+    this.dive = theme
+    this.sheet.hidden = false
+    this.render()
+    // Data may be a minute old; refresh while it is open
+    this.refresh()
+  },
+
+  close() {
+    this.sheet.hidden = true
+    this.dive = null
+  },
+
+  render() {
+    const place = this.place()
+    this.placeNav.replaceChildren(...this.places.map((p) => {
+      const button = h('button', {type: 'button', text: p.lot ? `✦ ${p.name}` : p.name,
+        'aria-pressed': String(p.id === this.current)})
+      button.addEventListener('click', () => {
+        this.current = p.id
+        this.dive = null
+        this.render()
+      })
+      return button
+    }))
+    if (!place) {
+      this.body.replaceChildren(h('p', {text: 'No proposals yet. Publish one, or switch on simulated voices.'}))
+      return
+    }
+    this.body.replaceChildren(...(this.dive ? this.renderDive(place) : this.renderOverview(place)))
+    this.body.scrollTop = 0
+  },
+
+  renderOverview(place) {
+    const {synth} = place
+    const parts = []
+    if (place.question) parts.push(h('p', {class: 'question', text: place.question}))
+
+    const rec = h('section', {class: 'ai-rec'}, [
+      h('small', {text: 'AI recommended · shared layer'}),
+      h('h3', {text: synth.title}),
+      h('p', {text: synth.why}),
+    ])
+    if (synth.mode !== 'none') {
+      rec.append(h('p', {class: 'stats',
+        text: `${synth.support}% support · ${synth.people} people · ${place.ideas.length} ideas · ${MODE_TEXT[synth.mode]}`}))
+    }
+    if (synth.objection) {
+      rec.append(h('p', {class: 'warn',
+        text: `Has to answer ${synth.objection.who}: “${synth.objection.text}”`}))
+    }
+    const go = h('button', {type: 'button', text: 'Show me'})
+    go.addEventListener('click', () => this.flyToPlace(place))
+    rec.append(h('nav', {}, [go]))
+    parts.push(rec)
+
+    if (synth.themes.length) {
+      parts.push(h('h4', {text: 'Inputs gathered · tap to read each idea'}))
+      parts.push(h('ul', {class: 'ai-themes'}, synth.themes.map((theme) => {
+        const row = h('li', {tabindex: '0', role: 'button'}, [
+          h('i', {style: `--c: ${theme.color}`}),
+          h('b', {text: theme.name}),
+          h('span', {text: `${Math.round(100 * theme.share)}% · ${theme.ideas.length} idea${theme.ideas.length === 1 ? '' : 's'} · ${theme.people} ${theme.people === 1 ? 'person' : 'people'}`}),
+          h('em', {text: theme.included ? 'in the plan' : 'considered'}),
+        ])
+        const dive = () => {
+          this.dive = theme.id
+          this.render()
+        }
+        row.addEventListener('click', dive)
+        row.addEventListener('keydown', event => event.key === 'Enter' && dive())
+        return row
+      })))
+
+      parts.push(h('h4', {text: 'AI ranking'}))
+      parts.push(h('ol', {class: 'ai-ranked'}, synth.ranked.slice(0, 5).map((idea) => {
+        const score = synth.scores.get(idea.id)
+        const row = h('li', {tabindex: '0', role: 'button'}, [
+          h('b', {text: idea.label}),
+          h('span', {text: `AI ${score.score} · ${FACTOR_TEXT[score.top]} · by ${idea.author}${idea.simulated ? ' (simulated)' : ''}`}),
+        ])
+        const dive = () => {
+          this.dive = idea.theme
+          this.render()
+        }
+        row.addEventListener('click', dive)
+        row.addEventListener('keydown', event => event.key === 'Enter' && dive())
+        return row
+      })))
+    }
+    return parts
+  },
+
+  renderDive(place) {
+    const theme = place.synth.themes.find(t => t.id === this.dive)
+    const back = h('button', {type: 'button', class: 'back', text: '‹ All inputs'})
+    back.addEventListener('click', () => {
+      this.dive = null
+      this.render()
+    })
+    if (!theme) return [back]
+    const parts = [
+      h('nav', {}, [back]),
+      h('h3', {class: 'dive-title', style: `--c: ${theme.color}`,
+        text: `${theme.name} · ${Math.round(100 * theme.share)}% of the support`}),
+    ]
+    for (const idea of theme.ideas) {
+      const score = place.synth.scores.get(idea.id)
+      const card = h('article', {class: `ai-card${idea.simulated ? ' simulated' : ''}`}, [
+        h('b', {text: idea.label}),
+        h('small', {text: `by ${idea.author}${idea.simulated ? ' · simulated' : ''} · AI ${score.score}, ${FACTOR_TEXT[score.top]}`}),
+        h('span', {class: 'votes', text: this.voteText(idea)}),
+      ])
+      if (idea.reason) card.append(h('blockquote', {text: idea.reason}))
+      if (idea.comments.length) {
+        card.append(h('ul', {class: 'comments'}, idea.comments.slice(0, 4).map(comment => h('li', {}, [
+          h('b', {text: `${comment.who}${comment.simulated ? ' (sim)' : ''}: `}),
+          document.createTextNode(comment.text),
+        ]))))
+      }
+      const show = h('button', {type: 'button', text: idea.simulated ? 'Show me' : 'Show me and comment'})
+      show.addEventListener('click', () => this.flyToIdea(idea))
+      card.append(h('nav', {}, [show]))
+      parts.push(card)
+    }
+    return parts
+  },
+
+  voteText(idea) {
+    const sim = idea.simLikes ? ` (${idea.realLikes} real)` : ''
+    return `👍 ${idea.likes}${sim} · 👎 ${idea.dislikes} · 💬 ${idea.commentCount}`
+  },
+
+  flyToIdea(idea) {
+    this.close()
+    if (idea.entry) {
+      this.nav.flyTo(idea.entry)
+      this.el.components['object-menu'].open(idea.entry)
+      return
+    }
+    const box = this.ghostOf && this.ghostOf.get(idea.id)
+    if (!box) return
+    this.nav.flyTo({row: {kind: 'object', pos_x: idea.x, pos_z: idea.z, height_m: idea.shape.h}, el: {object3D: box}})
+    toast(`${idea.label}: a simulated idea by ${idea.author}`)
+  },
+
+  flyToPlace(place) {
+    this.close()
+    // A stand-in entry the size of the place, so city-nav finds a spot that sees all of it
+    const box = new THREE.Mesh(new THREE.BoxGeometry(place.radius * 1.4, 8, place.radius * 1.4))
+    box.position.set(place.x, this.city.groundY(place.x, place.z) + 4, place.z)
+    box.visible = false
+    this.frame.add(box)
+    this.nav.flyTo({row: {kind: 'object', pos_x: place.x, pos_z: place.z, height_m: 8}, el: {object3D: box}})
+    this.frame.remove(box)
+    if (this.view === 'mine') toast('Switch to Common or Both to see the shared layer')
+  },
+}

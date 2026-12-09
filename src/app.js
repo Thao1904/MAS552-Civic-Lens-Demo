@@ -13,6 +13,7 @@ import {publishSheetComponent} from './publish-sheet'
 import {notificationsComponent} from './notifications'
 import {activityFeedComponent} from './activity-feed'
 import {proposalsListComponent} from './proposals-list'
+import {aiSynthesisComponent} from './ai-synthesis'
 import {highlightComponent} from './highlight'
 import {buildingEditsComponent} from './building-edits'
 import {streetItemsComponent} from './street-items'
@@ -33,6 +34,7 @@ AFRAME.registerComponent('publish-sheet', publishSheetComponent)
 AFRAME.registerComponent('notifications', notificationsComponent)
 AFRAME.registerComponent('activity-feed', activityFeedComponent)
 AFRAME.registerComponent('proposals-list', proposalsListComponent)
+AFRAME.registerComponent('ai-synthesis', aiSynthesisComponent)
 AFRAME.registerComponent('highlight', highlightComponent)
 AFRAME.registerComponent('building-edits', buildingEditsComponent)
 AFRAME.registerComponent('street-items', streetItemsComponent)

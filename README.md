@@ -224,6 +224,38 @@ note on the bench"), notifications and the Proposals list work for it (`src/circ
 
 Row-level security in the database lets only owners change or delete objects.
 
+#### Open lots and AI synthesis
+
+**Open lots** (`src/config/open-lots.js`) are vacant or underused places the city asks about,
+outlined in cyan on the ground: "What should this open space become?". Each is given by longitude
+and latitude, so a real vacant lot can be copied from any map. The first one is on the station
+plaza where everyone starts.
+
+**AI synthesis** (the dark button above Proposals) gathers the proposals for each place, an open
+lot or any group of proposals within ~35 m of each other, and merges them into one
+**recommended plan** on the shared layer: it picks the strongest idea, combines two that fit side
+by side ("Playground park + Weekend market"), or proposes a third option when two pull apart
+("park in the middle, low-rise homes on the edge"). It names the objection the plan has to answer,
+taken from the comments. A floating tag over each place shows the plan and its support; tapping it
+opens the panel there. **Inputs gathered** lists the themes (green space, homes, places to gather,
+getting around, building changes) with their share of the support and who proposed them; tap one
+to **dive deeper** into each person's idea, reason, likes and comments, and **Show me** to fly
+there (a real proposal also opens its info panel, to react or comment).
+
+The **AI ranking** scores every proposal 0–100 from its support (likes and loves, minus half its
+dislikes, 40%), momentum (reactions and comments per day, 25%), freshness (10%) and how well it is
+argued (a reason and comments, 25%). The Proposals list sorts by it with **AI pick**. For now the
+ranking and the merge are rules (`src/ai-ranking.js`), standing in for a model; `synthesize()`
+could call Claude through the backend later and return the same shape.
+
+**Simulated voices** (`src/simulated-voices.js`) fill the demo before many people have used it:
+made-up neighbours propose six ideas for each open lot, drawn as dashed neon outlines with tags,
+and add a few likes and comments to each real proposal. They are built the same on every phone
+from fixed seeds, never saved to Supabase, always marked "simulated", and switched off with
+**Simulated voices** in the panel (remembered on that device). **Show in the city** hides the
+shared layer's outlines and tags; the Mine view never shows them.
+
+
 #### Supabase setup (once)
 
 1. In the Supabase dashboard's SQL Editor, run each file in `supabase/` once, in order:

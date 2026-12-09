@@ -5,6 +5,8 @@
 // proposals can't be tapped in the scene, so this list is also where they come back.
 
 import {account, usernameOf} from './account'
+import {themeOf, scoreIdeas, FACTOR_TEXT} from './ai-ranking'
+import {simulatedOn, simulatedFeedback} from './simulated-voices'
 
 const REACTION_EMOJI = {like: '👍', dislike: '👎', love: '❤️', question: '🤔'}
 
@@ -12,6 +14,8 @@ const SORTS = {
   newest: (a, b) => (b.entry.row.published_at || '').localeCompare(a.entry.row.published_at || ''),
   liked: (a, b) => b.likes - a.likes,
   discussed: (a, b) => b.comments - a.comments,
+  // AI pick (ai-ranking.js): support, momentum, freshness and how well it is argued
+  ai: (a, b) => b.ai.score - a.ai.score,
 }
 
 export const proposalsListComponent = {
@@ -66,7 +70,7 @@ export const proposalsListComponent = {
   async refresh() {
     const entries = [...this.objects.objects.values()].filter(entry => entry.row.layer === 'common')
     const ids = entries.map(entry => entry.row.id)
-    const counts = new Map(ids.map(id => [id, {reactions: {}, likes: 0, comments: 0}]))
+    const counts = new Map(ids.map(id => [id, {reactions: {}, likes: 0, dislikes: 0, comments: 0}]))
     if (ids.length) {
       const {db} = account
       const [reactions, comments] = await Promise.all([
@@ -77,11 +81,32 @@ export const proposalsListComponent = {
         const count = counts.get(id)
         count.reactions[kind] = (count.reactions[kind] || 0) + 1
         if (kind === 'like' || kind === 'love') count.likes++
+        if (kind === 'dislike') count.dislikes++
       }
       for (const {object_id: id} of comments.data || []) counts.get(id).comments++
     }
     this.proposals = entries.map(entry => ({entry, ...counts.get(entry.row.id)}))
+    this.scoreProposals()
     this.render()
+  },
+
+  // The AI pick score of each proposal, from its real reactions and comments plus, while
+  // simulated voices are on (ai-synthesis.js), the same simulated ones the synthesis counts
+  scoreProposals() {
+    const withSim = simulatedOn()
+    const ideas = this.proposals.map(({entry: {row}, likes, dislikes, comments}) => {
+      const sim = withSim ? simulatedFeedback(row.id, themeOf(row)) : {likes: 0, dislikes: 0, comments: []}
+      return {
+        id: row.id,
+        reason: row.reason,
+        likes: likes + sim.likes,
+        dislikes: dislikes + sim.dislikes,
+        commentCount: comments + sim.comments.length,
+        publishedAt: Date.parse(row.published_at || row.created_at) || Date.now(),
+      }
+    })
+    const scores = scoreIdeas(ideas)
+    for (const proposal of this.proposals) proposal.ai = scores.get(proposal.entry.row.id)
   },
 
   // All user text goes in with textContent, never as HTML
@@ -107,7 +132,8 @@ export const proposalsListComponent = {
       const title = document.createElement('strong')
       title.textContent = row.label || row.prompt
       const meta = document.createElement('span')
-      const stats = this.stats(proposal)
+      let stats = this.stats(proposal)
+      if (this.sort.value === 'ai') stats = `AI ${proposal.ai.score}, ${FACTOR_TEXT[proposal.ai.top]} · ${stats}`
       if (this.objects.isMine(row)) meta.textContent = `by you · ${stats}`
       else usernameOf(row.owner_id).then((name) => { meta.textContent = `by ${name} · ${stats}` })
       item.append(title, meta)
