@@ -1894,9 +1894,16 @@
 
 #lotBar.folded #lotWhere,
 #lotBar.folded #lotMeta,
-#lotBar.folded .vote,
+#lotBar.folded #lotDots,
 #lotBar.folded .row + .row {
   display: none;
+}
+
+#lotBar.folded .vote {
+  flex: 0 0 auto;
+  min-height: 38px;
+  padding: 0 10px;
+  font-size: 17px;
 }
 
 #lotBar.folded #lotTitle {
@@ -1927,6 +1934,64 @@
   padding-right: 34px;
 }
 
+/* 👍 👎: big and easy to hit */
+#lotBar .vote {
+  min-height: 48px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+/* Where you are in the plans: a dot each, the one on view lit, between swipe arrows */
+#lotDots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+#lotDots::before,
+#lotDots::after {
+  color: #5ef2ff;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+#lotDots::before {
+  content: '⟵ swipe';
+  margin-right: 6px;
+}
+
+#lotDots::after {
+  content: 'swipe ⟶';
+  margin-left: 6px;
+}
+
+#lotDots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(233, 251, 255, 0.3);
+  transition: transform 0.2s, background 0.2s;
+}
+
+#lotDots i.on {
+  background: #5ef2ff;
+  box-shadow: 0 0 8px #5ef2ff;
+  transform: scale(1.4);
+}
+
+/* The lot swapped to another plan */
+#lotBar.flash {
+  animation: lot-flash 0.6s ease-out;
+}
+
+@keyframes lot-flash {
+  0% { box-shadow: 0 0 0 rgba(94, 242, 255, 0), var(--shadow); }
+  30% { box-shadow: 0 0 34px rgba(94, 242, 255, 0.95), var(--shadow); }
+  100% { box-shadow: 0 0 14px rgba(94, 242, 255, 0.35), var(--shadow); }
+}
+
 #lotBar #lotPublish {
   background: #5ef2ff;
   color: #06101c;
@@ -1949,5 +2014,38 @@
 @media (max-width: 600px) {
   #lotBar:not([hidden]) {
     bottom: calc(6vh + 162px + env(safe-area-inset-bottom));
+  }
+}
+
+/* ---------- Less on screen at once ---------- */
+
+/* The activity feed fades away a few seconds after its latest event (activity-feed.js) */
+#activityFeed:not(.expanded) {
+  transition: opacity 0.6s;
+}
+
+#activityFeed.quiet:not(.expanded) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (max-width: 600px) {
+  #miniMap:not([hidden]) {
+    width: 72px;
+    height: 72px;
+    border-radius: 16px;
+  }
+
+  #movePad:not([hidden]) {
+    --cell: 32px;
+  }
+
+  #swipeHint:not([hidden]) {
+    --pad-cell: 32px;
+  }
+
+  #birdButton:not([hidden]),
+  #lassoButton:not([hidden]) {
+    left: calc(4vw + 130px);
   }
 }

@@ -40,6 +40,16 @@ const NUDGE_TILT = 0.2      // rad: one press of ⌃ ⌄ from the keyboard
 const SWIPE_MIN_PX = 50
 const SWIPE_RATIO = 1.4     // sideways distance over up-down distance
 const SWIPE_MAX_MS = 700
+// The "swipe to change layer" hint shows until the first swipe, or for 10 s, once per device
+const HINT_MS = 10000
+const HINT_KEY = 'civicLens.swipeHintSeen'
+const hintSeen = () => {
+  try {
+    return localStorage.getItem(HINT_KEY) === 'yes'
+  } catch {
+    return false
+  }
+}
 
 const BIRD_PITCH = -0.95         // rad: looking down about 55°
 const BIRD_START_DISTANCE = 220  // m from the camera to the point in the middle of the view
@@ -284,7 +294,10 @@ export const cityNavComponent = {
       if (g && performance.now() - g.time > TAP_MAX_MS) this.wasDrag = true
       if (event.type === 'pointerup' && this.pointers.size === 0 && g && !g.multi) {
         const dir = this.swipeDirection(g, event)
-        if (dir) this.el.emit('layer-swipe', {dir})
+        if (dir) {
+          this.el.emit('layer-swipe', {dir})
+          this.retireSwipeHint()
+        }
       }
     }
     window.addEventListener('pointerup', release)
@@ -382,7 +395,21 @@ export const cityNavComponent = {
   // The "swipe to change layer" hint over the pad: walking with drag to look off
   updateSwipeHint() {
     const hint = document.getElementById('swipeHint')
-    if (hint) hint.hidden = !(this.ready && this.mode === 'walk' && !this.dragLook)
+    if (!hint) return
+    if (this.hintRetired === undefined) this.hintRetired = hintSeen()
+    hint.hidden = this.hintRetired || !(this.ready && this.mode === 'walk' && !this.dragLook)
+    if (!hint.hidden && !this.hintTimer) this.hintTimer = setTimeout(() => this.retireSwipeHint(), HINT_MS)
+  },
+
+  retireSwipeHint() {
+    if (this.hintRetired) return
+    this.hintRetired = true
+    try {
+      localStorage.setItem(HINT_KEY, 'yes')
+    } catch {
+      // gone until the page reloads
+    }
+    this.updateSwipeHint()
   },
 
   // Movement asked for this frame: forward and right (-1..1, more with Shift) and turn (rad/s)

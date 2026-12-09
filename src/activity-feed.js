@@ -10,6 +10,7 @@ import {toast} from './toast'
 
 const FEED_SIZE = 20
 const COLLAPSED_SIZE = 3
+const QUIET_MS = 8000  // collapsed, the feed fades away this long after its latest event
 
 const VERBS = {
   // A circled note's label is "note on the bench": "maria left a note on the bench"
@@ -70,10 +71,22 @@ export const activityFeedComponent = {
     if (this.events.some(event => event.id === row.id)) return
     this.events = [...this.events, row].slice(-FEED_SIZE)
     this.render()
+    this.wake()
+  },
+
+  // Shows the collapsed feed for a while, then lets it fade (the bell in the profile menu keeps
+  // the history)
+  wake() {
+    this.feed.classList.remove('quiet')
+    clearTimeout(this.quietTimer)
+    this.quietTimer = setTimeout(() => {
+      if (!this.expanded) this.feed.classList.add('quiet')
+    }, QUIET_MS)
   },
 
   setExpanded(expanded) {
     this.expanded = expanded
+    if (!expanded) this.wake()
     this.feed.classList.toggle('expanded', expanded)
     this.render()
   },

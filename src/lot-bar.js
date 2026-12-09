@@ -36,6 +36,8 @@ export const lotBarComponent = {
     this.details = document.getElementById('lotDetails')
     this.publish = document.getElementById('lotPublish')
     this.fold = document.getElementById('lotFold')
+    this.dots = document.getElementById('lotDots')
+    this.shownKey = null
     this.folded = storedFolded()
     this.placeId = null
     this.view = 'both'
@@ -158,6 +160,20 @@ export const lotBarComponent = {
     this.fold.setAttribute('aria-label', this.folded ? 'Show the plan details' : 'Minimize')
     this.where.textContent = `✦ ${place.name} · ${index + 1} of ${choices.length}`
     this.title.textContent = this.folded ? `${index + 1}/${choices.length} · ${choice.title}` : choice.title
+    // One dot per step, the one on view lit, between swipe arrows
+    this.dots.replaceChildren(...choices.map((c, i) => {
+      const dot = document.createElement('i')
+      if (i === index) dot.className = 'on'
+      return dot
+    }))
+    // A flash when the lot swaps to another plan
+    const key = `${place.id}:${choice.key}`
+    if (this.shownKey && this.shownKey !== key) {
+      this.bar.classList.remove('flash')
+      void this.bar.offsetWidth  // restart the animation
+      this.bar.classList.add('flash')
+    }
+    this.shownKey = key
     this.publish.hidden = choice.key !== 'draft'
     this.details.hidden = choice.key === 'draft'
     const plan = choice.plan
