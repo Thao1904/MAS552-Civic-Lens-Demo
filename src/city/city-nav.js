@@ -1,13 +1,15 @@
 // Moving around the 3D city: walking at eye height, and a bird's-eye view.
 //
 // Walking
-//   phone/tablet  joystick (bottom left): up/down walks, left/right turns; drag anywhere else to
-//                 look around
-//   laptop        W/S or ↑/↓ walk, A/D step sideways, ←/→ turn, Shift runs, drag to look
+//   phone/tablet  move pad (bottom left): ▲ ▼ walk, ◀ ▶ turn, ⌃ ⌄ look up and down; hold a
+//                 button to keep going. Swipe left or right anywhere to change layer (Mine,
+//                 Common, Both). The eye in the middle of the pad turns on drag to look instead.
+//   laptop        W/S or ↑/↓ walk, A/D step sideways, ←/→ turn, Shift runs, drag to look (the
+//                 eye button is on by default with a mouse)
 //   Buildings (walk map, see city-data.js) stop you, and so does the site boundary.
-// Bird's-eye (the round button next to the joystick, or B)
+// Bird's-eye (the round button next to the move pad, or B)
 //   One finger or the mouse drags the map, two fingers pinch to zoom and twist to turn, the
-//   mouse wheel zooms, the joystick or keys pan. "Walk here" drops you back at street level in
+//   mouse wheel zooms, the pad or keys pan (▲ ▼), turn (◀ ▶) and zoom (⌃ ⌄). "Walk here" drops you back at street level in
 //   the middle of the view.
 // Lens: walking uses a 50 mm-equivalent "normal" lens, the human eye's perspective; bird's-eye a
 //   wider 28 mm. Both are matched on the screen's diagonal, so they hold in portrait and landscape.
@@ -25,18 +27,25 @@ import {toast} from '../toast'
 
 const EYE_HEIGHT_M = 1.8
 const BODY_RADIUS_M = 0.3
-const WALK_SPEED = 6        // m/s (keys, or the joystick pushed all the way)
+const WALK_SPEED = 6        // m/s (keys, or ▲ ▼ on the pad)
 const RUN_SPEED = 10        // m/s with Shift
-const TURN_SPEED = 1.6      // rad/s (←/→, or the joystick pushed sideways)
+const TURN_SPEED = 1.6      // rad/s (←/→, or ◀ ▶ on the pad)
 const LOOK_PER_PX = 0.005   // rad per pixel dragged
 const PITCH_LIMIT = 1.35    // rad, up and down
-const JOYSTICK_DEAD_ZONE = 0.15
+const TILT_SPEED = 0.9      // rad/s (⌃ ⌄ on the pad)
+const NUDGE_TURN = 0.26     // rad: one press of ◀ ▶ from the keyboard (Enter or Space)
+const NUDGE_TILT = 0.2      // rad: one press of ⌃ ⌄ from the keyboard
+
+// A swipe changes layer: mostly sideways, far enough and quick, with drag to look off
+const SWIPE_MIN_PX = 50
+const SWIPE_RATIO = 1.4     // sideways distance over up-down distance
+const SWIPE_MAX_MS = 700
 
 const BIRD_PITCH = -0.95         // rad: looking down about 55°
 const BIRD_START_DISTANCE = 220  // m from the camera to the point in the middle of the view
 const BIRD_MIN_DISTANCE = 30
 const BIRD_MAX_DISTANCE = 1100
-const BIRD_PAN_SPEED = 0.6       // fraction of the view distance per second (keys, joystick)
+const BIRD_PAN_SPEED = 0.6       // fraction of the view distance per second (keys, pad)
 
 const TRANSITION_MS = 900
 // Long glides at street level (site plan, flying to a proposal) arc up over the buildings
@@ -128,7 +137,9 @@ export const cityNavComponent = {
     this.bird = {x: 0, z: 0, yaw: 0, distance: BIRD_START_DISTANCE}
     this.transition = null
     this.keys = new Set()
-    this.joy = {x: 0, y: 0, pointerId: null}
+    this.pad = {forward: 0, turn: 0, tilt: 0}  // move pad buttons held: -1, 0 or 1 each
+    // Drag to look: on with a mouse, off on touch screens, where a sideways swipe changes layer
+    this.dragLook = !window.matchMedia('(pointer: coarse)').matches
     this.pointers = new Map()  // pointers down on the canvas: id → {x, y}
     this.gesture = null        // where and when the current press began
     this.wasDrag = false       // the last press was a drag (not a tap)
@@ -145,7 +156,7 @@ export const cityNavComponent = {
     this.load()
     this.listenToKeys()
     this.listenToPointers()
-    this.setUpJoystick()
+    this.setUpPad()
   },
 
   // Loads the walk map and the model files, showing progress
@@ -191,8 +202,9 @@ export const cityNavComponent = {
     this.setLens(VIEWS.walk.lensMM)
     this.ready = true
     screen.hidden = true
-    document.getElementById('joystick').hidden = false
+    document.getElementById('movePad').hidden = false
     this.birdButton.hidden = false
+    this.updateSwipeHint()
     this.el.emit('city-ready', {city: this.city})
   },
 
@@ -227,7 +239,8 @@ export const cityNavComponent = {
         this.gesture = {x: event.clientX, y: event.clientY, time: performance.now()}
         this.wasDrag = false
       } else {
-        this.wasDrag = true  // a second finger: pinch or twist, never a tap
+        this.wasDrag = true  // a second finger: pinch or twist, never a tap or a swipe
+        if (this.gesture) this.gesture.multi = true
       }
     })
 
@@ -254,6 +267,8 @@ export const cityNavComponent = {
         }
       } else if (this.pointers.size === 1) {
         if (this.mode === 'walk') {
+          // With drag to look off, a one-finger drag is a swipe, judged when it ends
+          if (!this.dragLook) return
           // Drag the view: dragging right turns left, dragging down looks up
           this.walk.yaw += dx * LOOK_PER_PX
           this.walk.pitch = THREE.MathUtils.clamp(this.walk.pitch + dy * LOOK_PER_PX, -PITCH_LIMIT, PITCH_LIMIT)
@@ -265,7 +280,12 @@ export const cityNavComponent = {
 
     const release = (event) => {
       if (!this.pointers.delete(event.pointerId)) return
-      if (this.gesture && performance.now() - this.gesture.time > TAP_MAX_MS) this.wasDrag = true
+      const g = this.gesture
+      if (g && performance.now() - g.time > TAP_MAX_MS) this.wasDrag = true
+      if (event.type === 'pointerup' && this.pointers.size === 0 && g && !g.multi) {
+        const dir = this.swipeDirection(g, event)
+        if (dir) this.el.emit('layer-swipe', {dir})
+      }
     }
     window.addEventListener('pointerup', release)
     window.addEventListener('pointercancel', release)
@@ -283,39 +303,86 @@ export const cityNavComponent = {
     return {length: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), angle: Math.atan2(b.y - a.y, b.x - a.x)}
   },
 
-  setUpJoystick() {
-    const pad = document.getElementById('joystick')
-    const knob = pad.firstElementChild
-    const move = (event) => {
-      const rect = pad.getBoundingClientRect()
-      const radius = rect.width / 2
-      let x = (event.clientX - rect.left - radius) / radius
-      let y = (event.clientY - rect.top - radius) / radius
-      const length = Math.hypot(x, y)
-      if (length > 1) {
-        x /= length
-        y /= length
+  // Which way a one-finger press that just ended swiped: 1 (to the left: next layer), -1 (to the
+  // right: previous layer) or 0 (not a swipe). Only when walking with drag to look off.
+  swipeDirection(g, event) {
+    if (this.dragLook || this.mode !== 'walk' || !this.ready || this.transition) return 0
+    const dx = event.clientX - g.x
+    const dy = event.clientY - g.y
+    if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < SWIPE_RATIO * Math.abs(dy)) return 0
+    if (performance.now() - g.time > SWIPE_MAX_MS) return 0
+    return dx < 0 ? 1 : -1
+  },
+
+  // The move pad: hold ▲ ▼ to walk, ◀ ▶ to turn, ⌃ ⌄ to look up and down (from above: pan,
+  // turn and zoom). From the keyboard (Enter or Space on a focused button) each press nudges
+  // once. The eye in the middle turns drag to look on and off.
+  setUpPad() {
+    const hold = (id, key, value, nudge) => {
+      const button = document.getElementById(id)
+      let held = null
+      button.addEventListener('pointerdown', (event) => {
+        event.preventDefault()
+        held = event.pointerId
+        button.setPointerCapture(event.pointerId)
+        button.classList.add('held')
+        this.pad[key] = value
+      })
+      const end = (event) => {
+        if (event.pointerId !== held) return
+        held = null
+        button.classList.remove('held')
+        if (this.pad[key] === value) this.pad[key] = 0
       }
-      this.joy.x = x
-      this.joy.y = y
-      knob.style.transform = `translate(${x * radius * 0.6}px, ${y * radius * 0.6}px)`
+      ;['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => button.addEventListener(type, end))
+      // A click with no pointer behind it (detail 0) comes from the keyboard
+      button.addEventListener('click', (event) => {
+        if (event.detail === 0 && this.ready && !this.transition) nudge()
+      })
     }
-    const end = (event) => {
-      if (event.pointerId !== this.joy.pointerId) return
-      this.joy = {x: 0, y: 0, pointerId: null}
-      knob.style.transform = ''
+    const step = sign => () => {
+      if (this.mode !== 'walk') return
+      const w = this.walk
+      this.tryMove(-Math.sin(w.yaw) * sign, -Math.cos(w.yaw) * sign)
     }
-    pad.addEventListener('pointerdown', (event) => {
-      event.preventDefault()
-      this.joy.pointerId = event.pointerId
-      pad.setPointerCapture(event.pointerId)
-      move(event)
+    const turn = sign => () => {
+      if (this.mode === 'walk') this.walk.yaw += sign * NUDGE_TURN
+      else this.bird.yaw += sign * NUDGE_TURN
+    }
+    const tilt = sign => () => {
+      if (this.mode === 'walk') {
+        this.walk.pitch = THREE.MathUtils.clamp(this.walk.pitch + sign * NUDGE_TILT, -PITCH_LIMIT, PITCH_LIMIT)
+      } else {
+        this.zoomBird(sign > 0 ? 0.85 : 1 / 0.85)
+      }
+    }
+    hold('padForward', 'forward', 1, step(1))
+    hold('padBack', 'forward', -1, step(-1))
+    hold('padLeft', 'turn', 1, turn(1))
+    hold('padRight', 'turn', -1, turn(-1))
+    hold('padUp', 'tilt', 1, tilt(1))
+    hold('padDown', 'tilt', -1, tilt(-1))
+
+    this.lookButton = document.getElementById('padLook')
+    this.lookButton.addEventListener('click', () => {
+      this.setDragLook(!this.dragLook)
+      toast(this.dragLook
+        ? 'Drag to look is on. Tap the eye again to swipe between layers.'
+        : 'Drag to look is off. Swipe left or right anywhere to change layer.')
     })
-    pad.addEventListener('pointermove', (event) => {
-      if (event.pointerId === this.joy.pointerId) move(event)
-    })
-    pad.addEventListener('pointerup', end)
-    pad.addEventListener('pointercancel', end)
+    this.setDragLook(this.dragLook)
+  },
+
+  setDragLook(on) {
+    this.dragLook = on
+    this.lookButton.setAttribute('aria-pressed', String(on))
+    this.updateSwipeHint()
+  },
+
+  // The "swipe to change layer" hint over the pad: walking with drag to look off
+  updateSwipeHint() {
+    const hint = document.getElementById('swipeHint')
+    if (hint) hint.hidden = !(this.ready && this.mode === 'walk' && !this.dragLook)
   },
 
   // Movement asked for this frame: forward and right (-1..1, more with Shift) and turn (rad/s)
@@ -331,14 +398,9 @@ export const cityNavComponent = {
     if (k.has('ArrowRight') || k.has('e')) turn -= TURN_SPEED
     if (k.has('ArrowLeft') || k.has('q')) turn += TURN_SPEED
 
-    const {x, y} = this.joy
-    if (Math.abs(y) > JOYSTICK_DEAD_ZONE) forward -= y
-    if (Math.abs(x) > JOYSTICK_DEAD_ZONE) {
-      // Walking, sideways turns (easiest with one thumb); from above it pans sideways
-      if (this.mode === 'walk') turn -= x * TURN_SPEED
-      else right += x
-    }
-    return {forward, right, turn, run: k.has('Shift')}
+    forward += this.pad.forward
+    turn += this.pad.turn * TURN_SPEED
+    return {forward, right, turn, tilt: this.pad.tilt, run: k.has('Shift')}
   },
 
   tick(time, delta) {
@@ -354,10 +416,11 @@ export const cityNavComponent = {
       return
     }
 
-    const {forward, right, turn, run} = this.input()
+    const {forward, right, turn, tilt, run} = this.input()
     if (this.mode === 'walk') {
       const w = this.walk
       w.yaw += turn * dt
+      if (tilt) w.pitch = THREE.MathUtils.clamp(w.pitch + tilt * TILT_SPEED * dt, -PITCH_LIMIT, PITCH_LIMIT)
       const speed = (run ? RUN_SPEED : WALK_SPEED) * dt
       // Camera forward is -z turned by yaw
       const dx = (-Math.sin(w.yaw) * forward + Math.cos(w.yaw) * right) * speed
@@ -372,6 +435,7 @@ export const cityNavComponent = {
         (-Math.sin(b.yaw) * right - Math.cos(b.yaw) * forward) * step)
       if (this.keys.has('=') || this.keys.has('+')) this.zoomBird(1 - dt)
       if (this.keys.has('-')) this.zoomBird(1 + dt)
+      if (tilt) this.zoomBird(1 - tilt * dt)
       this.applyBirdPose()
     }
   },
@@ -657,6 +721,7 @@ export const cityNavComponent = {
     this.birdButton.dataset.mode = mode
     this.birdButton.setAttribute('aria-label', mode === 'bird' ? 'Walk here' : "Bird's-eye view")
     this.birdButton.title = this.birdButton.getAttribute('aria-label')
+    this.updateSwipeHint()
     this.el.emit('nav-mode-changed', {mode})
   },
 

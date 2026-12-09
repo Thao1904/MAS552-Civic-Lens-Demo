@@ -8,16 +8,20 @@ branch.)
 
 ## Moving around Kendall Square
 
-- **Walk:** on a phone or tablet, push the joystick (bottom left) up to walk and sideways to
-  turn, and drag anywhere else to look around. On a laptop, W/S or ↑/↓ walk, A/D step sideways,
-  ←/→ turn, Shift runs, and dragging looks around.
+- **Walk:** on a phone or tablet, use the move pad (bottom left): hold ▲ ▼ to walk, ◀ ▶ to
+  turn and ⌃ ⌄ to look up and down. On a laptop, W/S or ↑/↓ walk, A/D step sideways, ←/→ turn,
+  Shift runs, and dragging looks around.
+- **Swipe to change layer:** on a touch screen, swipe left or right anywhere over the city to
+  step through **Mine** (your own private layer), **Common** (the shared layer) and **Both**. The
+  eye in the middle of the pad turns on drag to look instead (it starts on with a mouse); tap it
+  again to swipe between layers.
 - Buildings stop you, and so does the **site boundary** (40 m around the modelled buildings,
   shown faded on the site plan).
 - **Site plan** (top right): a north-up map around you with your heading and the objects you
   can see (blue: proposals, white: your private ones). Tap it for the whole plan, then tap a
   spot to go there.
-- **Bird's-eye** (the round button next to the joystick, or B): look down on the site. Drag to move, pinch or
-  scroll to zoom, twist two fingers to turn. **Walk here** lands you back at street level in
+- **Bird's-eye** (the round button next to the move pad, or B): look down on the site. Drag to move, pinch or
+  scroll to zoom, twist two fingers to turn. The pad pans (▲ ▼), turns (◀ ▶) and zooms (⌃ ⌄). **Walk here** lands you back at street level in
   the middle of the view. You can place and edit objects from above too.
 - **Flying to proposals:** tapping a proposal in the Proposals list, your notifications or the activity
   feed flies you there: you land a few meters away, facing it with no building in between,

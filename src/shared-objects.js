@@ -26,9 +26,17 @@ import {account} from './account'
 import {SITE} from './config/site'
 import {buildTree} from './trees/tree-builder'
 import {buildNoteMesh} from './circle-notes'
+import {toast} from './toast'
 
 const SAVE_INTERVAL_MS = 150  // while dragging, other phones see the move at most this often
 const PRIVATE_OPACITY = 0.55  // private objects are see-through, so it's clear they aren't shared
+
+// What a swipe to each view says
+const VIEW_TOASTS = {
+  mine: 'Mine: only your own layer',
+  common: 'Common: the shared layer everyone sees',
+  both: 'Both: your layer over the shared one',
+}
 
 // Which objects each view shows
 const VIEWS = {
@@ -60,6 +68,23 @@ export const sharedObjectsComponent = {
 
     this.viewToggle = document.getElementById('viewToggle')
     this.setUpViewSwitch()
+    // A sideways swipe over the city (city-nav.js) steps through Mine, Common and Both
+    this.el.addEventListener('layer-swipe', event => this.stepView(event.detail.dir))
+  },
+
+  // Moves the view one step along the switch (1: right, -1: left), going round at the ends, and
+  // says which layer is showing now
+  stepView(dir) {
+    if (this.viewToggle.hidden) return
+    if (this.only) {
+      toast('Tap Show all to swipe between layers again')
+      return
+    }
+    const views = [...this.viewToggle.querySelectorAll('button')].map(button => button.dataset.view)
+    const next = views[(views.indexOf(this.view) + dir + views.length) % views.length]
+    this.setView(next)
+    if (navigator.vibrate) navigator.vibrate(8)
+    toast(VIEW_TOASTS[next])
   },
 
   // The Mine / Common / Both switch: tap a side, or hold the thumb and slide it, like a phone's

@@ -1,4 +1,4 @@
-// Circled notes: the lasso button (bottom left, by the joystick) turns a drag into drawing. You
+// Circled notes: the lasso button (bottom left, by the move pad) turns a drag into drawing. You
 // draw a loop around part of the city, a box asks for your comment, and posting saves a note
 // (supabase/notes.sql) that everyone sees in the Common layer.
 //
@@ -9,7 +9,7 @@
 // stroke over the view, exactly as drawn. Closing the note glides back to where you were, unless
 // you have moved on from the author's view since.
 //
-// The drawing is on a canvas over the 3D view, so looking around, the joystick and long-presses
+// The drawing is on a canvas over the 3D view, so looking around, the move pad and long-presses
 // don't see it. On release:
 // - what was circled: points on a grid inside the loop are looked up the way a long press is
 //   (buildings, street items and trees, placed objects)

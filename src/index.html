@@ -57,10 +57,24 @@
   <!-- Activity feed (activity-feed.js): latest common-layer events; tap to expand -->
   <div id="activityFeed" hidden><ol></ol></div>
   <span id="status"></span>
-  <!-- city/city-nav.js and city/site-plan.js: loading screen, joystick, the small site plan,
+  <!-- city/city-nav.js and city/site-plan.js: loading screen, move pad, the small site plan,
        the bird's-eye switch and the full site plan -->
   <div id="cityLoading" hidden><p>Loading Kendall Square…</p><progress max="1" value="0"></progress></div>
-  <div id="joystick" hidden><div></div></div>
+  <!-- Move pad: hold to keep going. The eye in the middle turns drag to look on and off; while
+       it's off, a sideways swipe over the city changes layer (Mine, Common, Both). -->
+  <div id="movePad" role="group" aria-label="Move and look" hidden>
+    <button type="button" class="pad-forward" id="padForward" aria-label="Walk forward (hold)">▲</button>
+    <button type="button" class="pad-up" id="padUp" aria-label="Look up (hold)">⌃</button>
+    <button type="button" class="pad-left" id="padLeft" aria-label="Turn left (hold)">◀</button>
+    <button type="button" class="pad-look" id="padLook" aria-pressed="false"
+      aria-label="Drag to look" title="Drag to look">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+    </button>
+    <button type="button" class="pad-right" id="padRight" aria-label="Turn right (hold)">▶</button>
+    <button type="button" class="pad-back" id="padBack" aria-label="Walk back (hold)">▼</button>
+    <button type="button" class="pad-down" id="padDown" aria-label="Look down (hold)">⌄</button>
+  </div>
+  <span id="swipeHint" aria-hidden="true" hidden>⟵ swipe to change layer ⟶</span>
   <canvas id="miniMap" hidden aria-label="Site plan: tap to open"></canvas>
   <!-- Switches between walking and the view from above; city-nav sets data-mode -->
   <button id="birdButton" type="button" hidden data-mode="walk" aria-label="Bird's-eye view">
