@@ -24,6 +24,7 @@ import {openLots} from './config/open-lots'
 import {simulatedOn, setSimulatedOn, simulatedLotPlans, simulatedFeedback} from './simulated-voices'
 import {toast} from './toast'
 import {buildPlanModel} from './plan-models'
+import {placePopup} from './popup'
 
 const LOT_COLOR = '#5ef2ff'
 const TAG_MAX_DISTANCE_M = 350
@@ -72,6 +73,37 @@ const storedLayerOn = () => {
   }
 }
 
+// The blue glow that marks what a plan builds: a pulsing footprint and outline (tick pulses
+// the shared materials)
+let GLOW = null  // made on first use, once three.js is there
+const glowMaterials = () => {
+  GLOW = GLOW || {
+    material: new THREE.MeshBasicMaterial({color: '#4fd8ff', transparent: true, opacity: 0.35,
+      depthWrite: false, side: THREE.DoubleSide, toneMapped: false, blending: THREE.AdditiveBlending}),
+    lines: new THREE.LineBasicMaterial({color: '#6fe6ff', transparent: true, opacity: 0.8, toneMapped: false}),
+  }
+  return GLOW
+}
+const noRaycast = () => {}  // a long press picks the model, not its glow
+const glowFor = ({w, h, d}) => {
+  const {material, lines} = glowMaterials()
+  const group = new THREE.Group()
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(w + 1.6, d + 1.6), material)
+  plate.rotation.x = -Math.PI / 2
+  plate.position.y = 0.07
+  plate.renderOrder = 3
+  plate.raycast = noRaycast
+  group.add(plate)
+  if (h > 0) {
+    const outline = new THREE.BoxGeometry(w + 0.5, h + 0.4, d + 0.5)
+    outline.translate(0, (h + 0.4) / 2, 0)
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(outline), lines)
+    edges.raycast = noRaycast
+    group.add(edges)
+  }
+  return group
+}
+
 export const aiSynthesisComponent = {
   init() {
     this.button = document.getElementById('synthButton')
@@ -91,13 +123,17 @@ export const aiSynthesisComponent = {
     this.layerOn = storedLayerOn()
     this.focus = new Map()     // open lot id → what it shows: 'ai', a plan id, or 'draft'
     this.simVotes = new Map()  // simulated plan id → your vote on it (this visit only)
+    this.simComments = new Map()  // simulated plan id → your comments on it (this visit only)
+    this.popupFor = null          // {planId, element} the plan popup is open for
     this.view = 'both'
     this.city = null
     this.refreshing = null
 
     this.group = new THREE.Group()
-    this.ghosts = new THREE.Group()  // simulated ideas' outlines
-    this.group.add(this.ghosts)
+    this.ghosts = new THREE.Group()  // simulated plans' models
+    this.glows = new THREE.Group()   // the blue glow on real objects of the plan on view
+    this.group.add(this.ghosts, this.glows)
+    this.setUpPlanPopup()
     this.frame.add(this.group)
 
     this.button.addEventListener('click', () => this.open())
@@ -345,6 +381,7 @@ export const aiSynthesisComponent = {
       for (const [id, model] of this.ghostOf || []) {
         if (model.userData.lot === place.id) model.visible = shownIds.has(id)
       }
+      this.glowReal(place, shown.filter(element => !element.plan.simulated))
       if (this.objects) {
         this.objects.setLotFilter(place.id, {x: place.x, z: place.z, radius: place.radius,
           ids: new Set(shown.filter(element => !element.plan.simulated).map(element => element.id)),
@@ -365,6 +402,7 @@ export const aiSynthesisComponent = {
     if (next === 'dislike') plan.dislikes++
     plan.myVote = next
     this.el.emit('synthesis-updated')
+    if (this.popupFor && this.popupFor.planId === plan.id) this.renderPlanPopup()
     if (!this.sheet.hidden) this.render()
     if (plan.simulated) {
       if (next) this.simVotes.set(plan.id, next)
@@ -418,8 +456,11 @@ export const aiSynthesisComponent = {
           wanted.add(element.id)
           if (this.ghostOf.has(element.id)) continue
           const model = buildPlanModel(element.kind, element.shape, THEMES[plan.theme].color)
+          model.add(glowFor(element.shape))
           model.position.set(element.x, this.city.groundY(element.x, element.z), element.z)
           model.userData.lot = place.id
+          model.userData.planId = plan.id
+          model.userData.element = element
           model.visible = false
           this.ghosts.add(model)
           this.ghostOf.set(element.id, model)
@@ -466,8 +507,19 @@ export const aiSynthesisComponent = {
     this.tagLayer.hidden = !on
   },
 
-  // Keeps the tags over their points as the camera moves
-  tick() {
+  // Keeps the tags over their points as the camera moves, the glow pulsing and the plan popup
+  // over its part
+  tick(time) {
+    if (GLOW) {
+      GLOW.material.opacity = 0.25 + 0.2 * Math.sin(time / 350)
+      GLOW.lines.opacity = 0.55 + 0.35 * Math.sin(time / 350)
+    }
+    if (this.popupFor) {
+      const {element} = this.popupFor
+      const point = new THREE.Vector3(element.x, this.city.groundY(element.x, element.z) + (element.shape ? element.shape.h : 2), element.z)
+      this.frame.localToWorld(point)
+      placePopup(this.popup, point, this.el)
+    }
     if (this.tagLayer.hidden || !this.tags.length) return
     const camera = this.el.camera
     const rect = this.el.canvas.getBoundingClientRect()
@@ -487,6 +539,103 @@ export const aiSynthesisComponent = {
       // The tag's line (CSS ::after, 14px) ends on the point
       el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y) - 14}px) translate(-50%, -100%)`
     }
+  },
+
+  // ---------- the blue glow, and the popup on a long press ----------
+
+  // A pulsing blue footprint under each real object of the plan on view in a lot
+  glowReal(place, elements) {
+    if (!this.glows || !this.city) return
+    for (const old of this.glows.children.filter(glow => glow.userData.lot === place.id)) this.glows.remove(old)
+    for (const element of elements) {
+      const glow = glowFor({w: 3, h: 0, d: 3})
+      glow.position.set(element.x, this.city.groundY(element.x, element.z), element.z)
+      glow.userData.lot = place.id
+      this.glows.add(glow)
+    }
+  },
+
+  // The simulated plan part under a screen point (a long press, object-menu.js), or null
+  pickPlanPart(x, y) {
+    if (!this.group.visible || !this.ghostOf) return null
+    const rect = this.el.canvas.getBoundingClientRect()
+    const ndc = new THREE.Vector2((x - rect.left) / rect.width * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1)
+    const raycaster = new THREE.Raycaster()
+    raycaster.setFromCamera(ndc, this.el.camera)
+    const shown = this.ghosts.children.filter(model => model.visible)
+    const hit = raycaster.intersectObjects(shown, true)[0]
+    if (!hit) return null
+    let model = hit.object
+    while (model && model.parent !== this.ghosts) model = model.parent
+    return model ? {planId: model.userData.planId, element: model.userData.element} : null
+  },
+
+  planById(planId) {
+    for (const place of this.places) {
+      const plan = place.ideas && place.ideas.find(idea => idea.id === planId)
+      if (plan) return {place, plan}
+    }
+    return null
+  },
+
+  setUpPlanPopup() {
+    this.popup = document.getElementById('planPopup')
+    this.popup.querySelector('.close').addEventListener('click', () => this.closePlanPopup())
+    this.popup.querySelector('.up').addEventListener('click', () => this.votePopup('like'))
+    this.popup.querySelector('.down').addEventListener('click', () => this.votePopup('dislike'))
+    this.popup.querySelector('.all').addEventListener('click', () => {
+      const found = this.planById(this.popupFor.planId)
+      this.closePlanPopup()
+      if (found) this.open(found.place.id, found.plan.theme)
+    })
+    this.popup.querySelector('form').addEventListener('submit', (event) => {
+      event.preventDefault()
+      const input = this.popup.querySelector('input')
+      const text = input.value.trim()
+      if (!text || !this.popupFor) return
+      const list = this.simComments.get(this.popupFor.planId) || []
+      list.push(text)
+      this.simComments.set(this.popupFor.planId, list)
+      input.value = ''
+      this.renderPlanPopup()
+    })
+  },
+
+  openPlanPopup(part) {
+    this.popupFor = part
+    this.popup.hidden = false
+    this.renderPlanPopup()
+    if (navigator.vibrate) navigator.vibrate(10)
+  },
+
+  closePlanPopup() {
+    this.popupFor = null
+    this.popup.hidden = true
+  },
+
+  votePopup(kind) {
+    const found = this.popupFor && this.planById(this.popupFor.planId)
+    if (found) this.vote(found.plan, kind)
+  },
+
+  // All text goes in with textContent, never as HTML
+  renderPlanPopup() {
+    const found = this.popupFor && this.planById(this.popupFor.planId)
+    if (!found) {
+      this.closePlanPopup()
+      return
+    }
+    const {plan} = found
+    this.popup.querySelector('h2').textContent = this.popupFor.element.label
+    this.popup.querySelector('.byline').textContent = `Part of ${plan.author}'s plan "${plan.label}" · simulated`
+    const up = this.popup.querySelector('.up')
+    const down = this.popup.querySelector('.down')
+    up.textContent = `👍 ${plan.likes}`
+    down.textContent = `👎 ${plan.dislikes}`
+    up.setAttribute('aria-pressed', String(plan.myVote === 'like'))
+    down.setAttribute('aria-pressed', String(plan.myVote === 'dislike'))
+    const comments = [...plan.comments.map(c => [c.who, c.text]), ...(this.simComments.get(plan.id) || []).map(text => ['you', text])]
+    this.popup.querySelector('ol').replaceChildren(...comments.map(([who, text]) => h('li', {}, [h('b', {text: `${who} `}), h('span', {text})])))
   },
 
   // ---------- the panel ----------

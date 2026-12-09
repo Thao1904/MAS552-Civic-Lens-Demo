@@ -172,6 +172,24 @@
   </div>
   <!-- Info box for a placed object (object-menu.js), a popup over it: title, byline, reason,
        reactions and comments, and the owner's buttons, filled when it opens -->
+  <!-- A part of a simulated plan, opened by a long press on it (ai-synthesis.js) -->
+  <div id="planPopup" class="popup" hidden>
+    <header>
+      <h2></h2>
+      <button type="button" class="close" aria-label="Close">×</button>
+    </header>
+    <p class="byline"></p>
+    <div class="plan-votes">
+      <button type="button" class="vote up" aria-label="Like this plan" aria-pressed="false"></button>
+      <button type="button" class="vote down" aria-label="Dislike this plan" aria-pressed="false"></button>
+    </div>
+    <ol class="plan-comments"></ol>
+    <form class="plan-comment">
+      <input type="text" placeholder="Add a comment (this visit only)" maxlength="300" autocomplete="off" required>
+      <button type="submit">Send</button>
+    </form>
+    <div class="actions"><button type="button" class="all">All plans and ranking</button></div>
+  </div>
   <div id="objectMenu" class="popup" hidden>
     <header>
       <h2></h2>

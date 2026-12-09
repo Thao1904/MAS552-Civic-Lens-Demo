@@ -78,6 +78,13 @@ export const objectMenuComponent = {
       else this.open(entry)
       return
     }
+    // A part of a simulated plan in an open lot: its plan's votes and comments
+    const synth = this.el.components['ai-synthesis']
+    const part = synth && synth.pickPlanPart(x, y)
+    if (part) {
+      synth.openPlanPopup(part)
+      return
+    }
     const items = this.el.components['street-items']
     const edits = this.el.components['building-edits']
     const item = items.pick(x, y)
