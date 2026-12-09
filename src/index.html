@@ -15,7 +15,7 @@
 </head>
 
 <body>
-<script src="bundle.js"></script>
+<script src="bundle.js?v=<%= compilation.hash %>"></script>
 <!-- Entry screen (account.js): shown before the scene starts, unless a session is saved -->
 <div id="entryScreen" hidden>
   <h1>Civic Lens</h1>
@@ -135,21 +135,23 @@
   <!-- Lot bar (lot-bar.js): at an open lot, the plan it shows, its rank and votes; ‹ › or a
        sideways swipe step through the plans -->
   <div id="lotBar" hidden>
-    <small id="lotWhere"></small>
-    <b id="lotTitle"></b>
+    <div class="head">
+      <button id="lotPrev" type="button" aria-label="Previous plan">‹</button>
+      <div class="mid">
+        <small id="lotWhere"></small>
+        <b id="lotTitle"></b>
+      </div>
+      <button id="lotNext" type="button" aria-label="Next plan">›</button>
+      <button id="lotFold" type="button" aria-expanded="true" aria-label="Minimize">⌄</button>
+    </div>
     <span id="lotMeta"></span>
     <div id="lotDots" aria-hidden="true"></div>
     <div class="row">
-      <button id="lotPrev" type="button" aria-label="Previous plan">‹</button>
-      <button id="lotDown" type="button" class="vote" aria-label="Dislike this plan" aria-pressed="false"></button>
       <button id="lotUp" type="button" class="vote" aria-label="Like this plan" aria-pressed="false"></button>
-      <button id="lotNext" type="button" aria-label="Next plan">›</button>
-    </div>
-    <div class="row">
-      <button id="lotDetails" type="button">Ranking and comments</button>
+      <button id="lotDown" type="button" class="vote" aria-label="Dislike this plan" aria-pressed="false"></button>
+      <button id="lotDetails" type="button">Comments</button>
       <button id="lotPublish" type="button" hidden>Publish my plan</button>
     </div>
-    <button id="lotFold" type="button" aria-expanded="true" aria-label="Minimize">⌄</button>
   </div>
   <div id="synthSheet" class="sheet" hidden>
     <h2>AI synthesis</h2>
