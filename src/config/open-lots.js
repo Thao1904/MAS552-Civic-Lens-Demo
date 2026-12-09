@@ -3,18 +3,19 @@
 // AI synthesis (ai-synthesis.js). Proposals elsewhere are still synthesized, grouped by place.
 //
 // Positions are longitude / latitude (copy them from any map), turned into the model's frame
-// (meters, x = east, z = south) the same way model/build-web.mjs does. The first lot sits on
-// the station plaza where everyone starts, so it is easy to find in the demo; swap in the real
-// vacant lots you want to ask about.
+// (meters, x = east, z = south) the same way model/build-web.mjs does. The first lot is
+// a surface parking lot a short walk northeast of the station, the kind of underused land a city
+// asks about; swap in the real vacant lots you want to ask about. The whole circle is open
+// ground in the model (no buildings, roads or sidewalks), so plans built there stand on it.
 
 export const OPEN_LOTS = [
   {
-    id: 'station-plaza',
-    name: 'Kendall/MIT station plaza',
-    question: 'What should this open space become?',
-    lon: -71.0863,
-    lat: 42.3624,
-    radius: 24,  // meters
+    id: 'kendall-parking-lot',
+    name: 'Parking lot near Kendall/MIT station',
+    question: 'This parking lot could become something else. What should go here?',
+    lon: -71.084601,
+    lat: 42.363302,
+    radius: 22,  // meters
   },
 ]
 

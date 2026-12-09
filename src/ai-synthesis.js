@@ -23,6 +23,7 @@ import {THEMES, themeOf, synthesize, groupIntoPlaces, plansFromIdeas, FACTOR_TEX
 import {openLots} from './config/open-lots'
 import {simulatedOn, setSimulatedOn, simulatedLotPlans, simulatedFeedback} from './simulated-voices'
 import {toast} from './toast'
+import {buildPlanModel} from './plan-models'
 
 const LOT_COLOR = '#5ef2ff'
 const TAG_MAX_DISTANCE_M = 350
@@ -69,20 +70,6 @@ const storedLayerOn = () => {
   } catch {
     return true
   }
-}
-
-// Neon outline of a box w × h × d meters, standing on its base, with a faint fill
-const neonBox = ({w, h: height, d}, color) => {
-  const group = new THREE.Group()
-  const geometry = new THREE.BoxGeometry(w, height, d)
-  geometry.translate(0, height / 2, 0)
-  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry),
-    new THREE.LineBasicMaterial({color, transparent: true, opacity: 0.95, toneMapped: false}))
-  const fill = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
-    color, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
-  }))
-  group.add(fill, edges)
-  return group
 }
 
 export const aiSynthesisComponent = {
@@ -328,18 +315,39 @@ export const aiSynthesisComponent = {
     return place.synth.ranked.filter(plan => plan.id === key)
   },
 
+  // The elements an open lot shows now. A plan shows whole. The AI recommended plan shows its
+  // lead plan whole, plus the parts of the other plans it combines that fit beside them, so two
+  // plans never stand in each other.
+  shownElements(place) {
+    const [lead, ...others] = this.shownPlans(place)
+    if (!lead) return []
+    const footprint = e => (e.shape ? {w: e.shape.w, d: e.shape.d} : {w: 3, d: 3})
+    const clash = (a, b) => {
+      const fa = footprint(a)
+      const fb = footprint(b)
+      return Math.abs(a.x - b.x) < (fa.w + fb.w) / 2 + 1 && Math.abs(a.z - b.z) < (fa.d + fb.d) / 2 + 1
+    }
+    const shown = lead.elements.map(element => ({...element, plan: lead}))
+    for (const plan of others) {
+      for (const element of plan.elements) {
+        if (!shown.some(other => clash(element, other))) shown.push({...element, plan})
+      }
+    }
+    return shown
+  },
+
   // Hides every element in each open lot but those of the plans it shows (simulated outlines
   // here, real objects through shared-objects), then redraws the tags
   applyFocus() {
     for (const place of this.places.filter(p => p.lot)) {
-      const shown = this.shownPlans(place)
-      const shownIds = new Set(shown.map(plan => plan.id))
-      for (const [id, group] of this.ghostOf || []) {
-        if (group.userData.lot === place.id) group.visible = shownIds.has(id)
+      const shown = this.shownElements(place)
+      const shownIds = new Set(shown.map(element => element.id))
+      for (const [id, model] of this.ghostOf || []) {
+        if (model.userData.lot === place.id) model.visible = shownIds.has(id)
       }
       if (this.objects) {
         this.objects.setLotFilter(place.id, {x: place.x, z: place.z, radius: place.radius,
-          ids: new Set(shown.filter(plan => !plan.simulated).flatMap(plan => plan.elements.map(e => e.id))),
+          ids: new Set(shown.filter(element => !element.plan.simulated).map(element => element.id)),
           draft: this.focusOf(place.id) === 'draft'})
       }
     }
@@ -398,26 +406,36 @@ export const aiSynthesisComponent = {
     this.group.add(this.outlines)
   },
 
-  // Each simulated plan stands on its lot as a group of neon outlines, one per element
+  // Each part of each simulated plan stands on its lot as a simple 3D model (plan-models.js),
+  // in the plan theme's colour; applyFocus shows those of the plan on view. The models are
+  // built once: the plans and their parts never change, only their votes and comments.
   buildGhosts() {
-    this.ghosts.clear()
-    this.ghostOf = new Map()
+    this.ghostOf = this.ghostOf || new Map()
+    const wanted = new Set()
     for (const place of this.places.filter(p => p.lot)) {
       for (const plan of place.ideas.filter(idea => idea.simulated)) {
-        const group = new THREE.Group()
-        group.userData.lot = place.id
         for (const element of plan.elements) {
-          const box = neonBox(element.shape, THEMES[element.theme].color)
-          box.position.set(element.x, this.city.groundY(element.x, element.z), element.z)
-          group.add(box)
+          wanted.add(element.id)
+          if (this.ghostOf.has(element.id)) continue
+          const model = buildPlanModel(element.kind, element.shape, THEMES[plan.theme].color)
+          model.position.set(element.x, this.city.groundY(element.x, element.z), element.z)
+          model.userData.lot = place.id
+          model.visible = false
+          this.ghosts.add(model)
+          this.ghostOf.set(element.id, model)
         }
-        this.ghosts.add(group)
-        this.ghostOf.set(plan.id, group)
       }
+    }
+    // Simulated voices turned off: take their models away
+    for (const [id, model] of this.ghostOf) {
+      if (wanted.has(id)) continue
+      this.ghosts.remove(model)
+      this.ghostOf.delete(id)
     }
   },
 
-  // A tag over each place (its recommended plan) and over each simulated idea
+  // A tag over each place: its recommended plan and support. In an open lot the lot bar names
+  // the parts of the plan on view, so the parts carry no tags of their own (they would crowd it).
   buildTags() {
     this.tagLayer.replaceChildren()
     this.tags = []
@@ -433,20 +451,6 @@ export const aiSynthesisComponent = {
       el.addEventListener('click', () => this.open(place.id))
       const y = this.city.groundY(place.x, place.z) + PLACE_TAG_HEIGHT_M
       this.addTag(el, new THREE.Vector3(place.x, y, place.z))
-      if (!place.lot) continue
-      // The elements of the simulated plan the lot shows, each labelled
-      for (const plan of this.shownPlans(place).filter(p => p.simulated)) {
-        for (const element of plan.elements) {
-          const tag = h('button', {type: 'button', class: 'ai-tag idea'}, [
-            h('i', {style: `--c: ${THEMES[element.theme].color}`}),
-            h('b', {text: element.label}),
-            h('span', {text: `${plan.author}'s plan · simulated`}),
-          ])
-          tag.addEventListener('click', () => this.open(place.id, plan.theme))
-          const top = this.city.groundY(element.x, element.z) + element.shape.h + 1.2
-          this.addTag(tag, new THREE.Vector3(element.x, top, element.z))
-        }
-      }
     }
     this.updateVisibility()
   },

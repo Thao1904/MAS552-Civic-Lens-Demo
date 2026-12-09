@@ -231,9 +231,9 @@ Row-level security in the database lets only owners change or delete objects.
 #### Open lots and AI synthesis
 
 **Open lots** (`src/config/open-lots.js`) are vacant or underused places the city asks about,
-outlined in cyan on the ground: "What should this open space become?". Each is given by longitude
-and latitude, so a real vacant lot can be copied from any map. The first one is on the station
-plaza where everyone starts.
+outlined in cyan on the ground: "What should go here?". Each is given by longitude and latitude,
+so a real vacant lot can be copied from any map. The first one is a surface parking lot a short
+walk northeast of the station, chosen so the whole circle is open ground in the model.
 
 **Plans for an open lot.** In an open lot a proposal is a **plan**: one person's whole build of
 the lot, many objects placed together, not one object at a time. Place as many objects as you
@@ -242,7 +242,8 @@ the lot bar publishes them all at once under one name and reason. Everything one
 in a lot counts as their plan; its first object anchors it (its label names the plan, and votes on
 the plan are saved on it as reactions, one per person).
 
-The lot shows **one plan at a time**, so each step swaps the whole build. Standing in or near a
+The lot shows **one plan at a time**, so each step swaps the whole build. The AI recommended
+plan shows its lead plan whole, plus the parts of the plans it combines that fit beside it. Standing in or near a
 lot, the **lot bar** (bottom centre) shows the plan on view, its rank and AI score, and 👍 / 👎 to
 vote on it; **‹ ›** or a **sideways swipe** steps through the AI recommended plan, every plan best
 first, and your draft. **Ranking and comments** opens the panel (simulated or AI plans) or the
@@ -267,7 +268,8 @@ could call Claude through the backend later and return the same shape.
 
 **Simulated voices** (`src/simulated-voices.js`) fill the demo before many people have used it:
 made-up neighbours propose five whole plans for each open lot (four or five elements each, drawn
-as neon outlines with tags; your votes on them last until the page reloads),
+as simple 3D models from `src/plan-models.js`, with tags; your votes on them last until the page
+reloads),
 and add a few likes and comments to each real proposal. They are built the same on every phone
 from fixed seeds, never saved to Supabase, always marked "simulated", and switched off with
 **Simulated voices** in the panel (remembered on that device). **Show in the city** hides the

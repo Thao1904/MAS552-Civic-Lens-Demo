@@ -46,8 +46,16 @@ const PEOPLE = ['maya', 'sam', 'priya', 'jonas', 'li', 'ana', 'omar', 'kenji', '
 
 // The plans simulated neighbours propose for an open lot. Each plan is one whole build of the
 // lot: several elements placed together. Positions are offsets from the lot's centre, as
-// fractions of its radius; themes match ai-ranking.js; shape is the element's outline (meters).
-const box = (label, theme, w, h, d, at) => ({label, theme, shape: {w, h, d}, at})
+// fractions of its radius; themes match ai-ranking.js; shape is the element's size (meters);
+// kind picks its 3D model (plan-models.js).
+const KINDS = {
+  'Playground': 'playground', 'Shade tree': 'tree', 'Benches': 'benches', 'Café kiosk': 'kiosk',
+  'Market stall': 'stall', 'Food truck bay': 'foodtruck', 'Picnic tables': 'picnic',
+  '4-storey homes': 'homes', 'Corner shop': 'shop', 'Courtyard trees': 'trees', 'Bike racks': 'bikeracks',
+  'Covered bike parking': 'bikeshelter', 'Bus shelter': 'busshelter', 'Scooter bay': 'scooters',
+  'Planters': 'planters', 'Lawn': 'lawn', 'Small stage': 'stage',
+}
+const box = (label, theme, w, h, d, at) => ({label, theme, kind: KINDS[label], shape: {w, h, d}, at})
 const LOT_PLANS = [
   {author: 'priya', title: 'Family park with a café', theme: 'green', likes: 14, dislikes: 1, hours: 30,
     reason: 'Kids here have nowhere to play within walking distance.',
@@ -76,9 +84,9 @@ const LOT_PLANS = [
       box('Picnic tables', 'gather', 6, 0.8, 4, [-0.3, 0.3]),
     ]},
   {author: 'maya', title: 'Homes over shops', theme: 'homes', likes: 6, dislikes: 5, hours: 72,
-    reason: 'We need housing near the station more than anything.',
+    reason: 'We need housing near the station more than anything, not more parking.',
     comments: [
-      {who: 'dev', text: 'Too tall, it would block the afternoon sun on the plaza.'},
+      {who: 'dev', text: 'Too tall, it would block the afternoon sun on the street.'},
       {who: 'noor', text: 'Affordable units, please.'},
     ],
     elements: [
@@ -89,7 +97,7 @@ const LOT_PLANS = [
     ]},
   {author: 'kenji', title: 'Station mobility hub', theme: 'mobility', likes: 4, dislikes: 1, hours: 12,
     reason: 'Bikes are chained to every railing around the station.',
-    comments: [{who: 'tomás', text: 'Put it at the edge, not in the middle of the plaza.'}],
+    comments: [{who: 'tomás', text: 'Put it at the edge, by the street.'}],
     elements: [
       box('Covered bike parking', 'mobility', 10, 2.8, 4, [-0.35, -0.35]),
       box('Bus shelter', 'mobility', 6, 2.8, 2, [0.4, -0.2]),
@@ -97,7 +105,7 @@ const LOT_PLANS = [
       box('Planters', 'green', 8, 1, 1.5, [-0.3, 0.35]),
     ]},
   {author: 'jonas', title: 'Shady green with a small stage', theme: 'green', likes: 8, dislikes: 0, hours: 6,
-    reason: 'The plaza bakes in summer, and there is nowhere for music.',
+    reason: 'This lot bakes in summer, and there is nowhere for music.',
     comments: [{who: 'ana', text: 'Benches facing the sun for winter too.'}],
     elements: [
       box('Lawn', 'green', 14, 0.3, 10, [0, 0.1]),
@@ -130,6 +138,7 @@ export const simulatedLotPlans = (lot, now = Date.now()) => LOT_PLANS.map((plan,
       id: `${id}-${j}`,
       label: element.label,
       theme: element.theme,
+      kind: element.kind,
       shape: element.shape,
       x: lot.x + element.at[0] * lot.radius,
       z: lot.z + element.at[1] * lot.radius,
