@@ -8,16 +8,20 @@
 //   blends two that pull apart), the objection it has to answer, and the inputs gathered, one row
 //   per theme. Tapping a theme dives into each person's idea: their reason, likes and comments,
 //   and "Show me" flies there (a real proposal also opens its info panel).
-// - Simulated voices (simulated-voices.js) add made-up neighbours' ideas to the open lots, drawn
+// - In an open lot a proposal is a plan: one person's whole build of the lot, many elements
+//   placed together. Everything one person publishes inside a lot is their plan for it; it is
+//   ranked and voted on as one. The lot shows one plan at a time (the AI recommended one unless
+//   the lot bar, lot-bar.js, picks another): the other plans' elements are hidden there.
+// - Simulated voices (simulated-voices.js) add made-up neighbours' plans to the open lots, drawn
 //   as neon outlines with tags, and a few likes and comments to real proposals. They are never
 //   saved, always marked, and can be switched off in the panel.
 //
 // The ranking and the merge are rules in ai-ranking.js, standing in for a model.
 
 import {account, usernameOf} from './account'
-import {THEMES, themeOf, synthesize, groupIntoPlaces, FACTOR_TEXT} from './ai-ranking'
+import {THEMES, themeOf, synthesize, groupIntoPlaces, plansFromIdeas, FACTOR_TEXT} from './ai-ranking'
 import {openLots} from './config/open-lots'
-import {simulatedOn, setSimulatedOn, simulatedLotIdeas, simulatedFeedback} from './simulated-voices'
+import {simulatedOn, setSimulatedOn, simulatedLotPlans, simulatedFeedback} from './simulated-voices'
 import {toast} from './toast'
 
 const LOT_COLOR = '#5ef2ff'
@@ -25,6 +29,24 @@ const TAG_MAX_DISTANCE_M = 350
 const PLACE_TAG_HEIGHT_M = 9
 const REFRESH_MS = 60e3
 const LAYER_KEY = 'civicLens.aiLayer'
+const NEW_OBJECT_MS = 60e3  // an object this new was just placed, so its lot shows your draft
+
+// Adds simulated likes, dislikes and comments to an idea or plan
+const addSim = (idea, sim) => {
+  if (!sim) return idea
+  idea.likes += sim.likes
+  idea.dislikes += sim.dislikes
+  idea.simLikes = sim.likes
+  idea.comments = [...idea.comments, ...sim.comments]
+  return idea
+}
+
+// "Playground, Shade tree ×2, Benches": a plan's elements, counted
+export const elementSummary = (plan) => {
+  const counts = new Map()
+  for (const element of plan.elements) counts.set(element.label, (counts.get(element.label) || 0) + 1)
+  return [...counts].map(([label, n]) => (n > 1 ? `${label} ×${n}` : label)).join(', ')
+}
 
 const MODE_TEXT = {pick: 'Picked the strongest idea', combine: 'Combined two ideas',
   third: 'Third option from two that pull apart', none: ''}
@@ -80,6 +102,8 @@ export const aiSynthesisComponent = {
     this.dive = null        // the theme being read in depth, or null
     this.tags = []          // {el, point (site frame), place, idea}
     this.layerOn = storedLayerOn()
+    this.focus = new Map()     // open lot id → what it shows: 'ai', a plan id, or 'draft'
+    this.simVotes = new Map()  // simulated plan id → your vote on it (this visit only)
     this.view = 'both'
     this.city = null
     this.refreshing = null
@@ -120,6 +144,14 @@ export const aiSynthesisComponent = {
     for (const type of ['object-added', 'object-described', 'object-removed']) {
       this.el.addEventListener(type, () => this.scheduleRefresh())
     }
+    // An object you just placed in an open lot is part of your draft plan there: show it
+    this.el.addEventListener('object-added', ({detail}) => {
+      const {row} = detail.entry
+      if (!this.objects || !this.objects.isMine(row) || row.layer !== 'private' || row.kind !== 'object') return
+      if (Date.now() - Date.parse(row.created_at) > NEW_OBJECT_MS) return
+      const lot = this.lots.find(l => Math.hypot(row.pos_x - l.x, row.pos_z - l.z) <= l.radius)
+      if (lot) this.setFocus(lot.id, 'draft')
+    })
     this.el.addEventListener('view-changed', ({detail}) => {
       this.view = detail.view
       this.updateVisibility()
@@ -140,14 +172,15 @@ export const aiSynthesisComponent = {
     const entries = [...this.objects.objects.values()]
       .filter(entry => entry.row.layer === 'common' && entry.row.kind !== 'note')
     const ids = entries.map(entry => entry.row.id)
-    const counts = new Map(ids.map(id => [id, {likes: 0, dislikes: 0, comments: []}]))
+    const counts = new Map(ids.map(id => [id, {likes: 0, dislikes: 0, comments: [], voters: new Map()}]))
     if (ids.length) {
       const [reactions, comments] = await Promise.all([
-        account.db.from('reactions').select('object_id, kind').in('object_id', ids),
+        account.db.from('reactions').select('object_id, user_id, kind').in('object_id', ids),
         account.db.from('comments').select('object_id, author_id, body').in('object_id', ids),
       ])
-      for (const {object_id: id, kind} of reactions.data || []) {
+      for (const {object_id: id, user_id: user, kind} of reactions.data || []) {
         const count = counts.get(id)
+        count.voters.set(user, kind)
         if (kind === 'like' || kind === 'love') count.likes++
         if (kind === 'dislike') count.dislikes++
       }
@@ -173,20 +206,16 @@ export const aiSynthesisComponent = {
         likes: count.likes,
         dislikes: count.dislikes,
         realLikes: count.likes,
+        voters: count.voters,
+        ownerId: row.owner_id,
         comments,
         publishedAt: Date.parse(row.published_at || row.created_at) || Date.now(),
         x: row.pos_x,
         z: row.pos_z,
         entry,
       }
-      if (withSim) {
-        const sim = simulatedFeedback(row.id, theme)
-        idea.likes += sim.likes
-        idea.dislikes += sim.dislikes
-        idea.simLikes = sim.likes
-        idea.comments = [...comments, ...sim.comments]
-      }
-      idea.commentCount = idea.comments.length
+      // Simulated feedback goes on single proposals; in an open lot it goes on the whole plan
+      idea.sim = withSim ? simulatedFeedback(row.id, theme) : null
       return idea
     }))
   },
@@ -202,16 +231,34 @@ export const aiSynthesisComponent = {
       try {
         const now = Date.now()
         const real = await this.realIdeas()
-        const sim = simulatedOn() ? this.lots.flatMap(lot => simulatedLotIdeas(lot, now)) : []
-        this.places = groupIntoPlaces([...real, ...sim], this.lots)
-        for (const place of this.places) place.synth = synthesize(place.ideas, now)
+        const withSim = simulatedOn()
+        this.places = groupIntoPlaces(real, this.lots)
+        for (const place of this.places) {
+          if (place.lot) {
+            // Each person's elements in the lot make one plan, next to the simulated plans
+            const plans = plansFromIdeas(place, place.ideas, account.userId)
+            if (withSim) plans.forEach(plan => addSim(plan, simulatedFeedback(plan.anchorId, plan.theme)))
+            const sims = withSim ? simulatedLotPlans(place, now) : []
+            sims.forEach(plan => this.addSimVote(plan))
+            place.ideas = [...plans, ...sims]
+            place.draft = this.draftIn(place)
+          } else {
+            place.ideas.forEach(idea => addSim(idea, idea.sim))
+          }
+          place.ideas.forEach((idea) => {
+            idea.commentCount = idea.comments.length
+          })
+          place.synth = synthesize(place.ideas, now)
+          place.recommended = place.synth.themes.filter(theme => theme.included).map(theme => theme.best)
+        }
         if (!this.current || !this.places.some(place => place.id === this.current)) {
           this.current = this.places[0] && this.places[0].id
           this.dive = null
         }
-        this.buildGhosts(sim)
-        this.buildTags()
+        this.buildGhosts()
+        this.applyFocus()
         if (!this.sheet.hidden) this.render()
+        this.el.emit('synthesis-updated')
       } catch (err) {
         console.warn('AI synthesis', err)
       }
@@ -226,6 +273,102 @@ export const aiSynthesisComponent = {
 
   place(id = this.current) {
     return this.places.find(place => place.id === id)
+  },
+
+  // Your vote on a simulated plan counts on this phone until the page reloads
+  addSimVote(plan) {
+    const vote = this.simVotes.get(plan.id)
+    plan.myVote = vote || null
+    if (vote === 'like') plan.likes++
+    if (vote === 'dislike') plan.dislikes++
+  },
+
+  // Your unpublished objects in an open lot: your draft plan for it, or null
+  draftIn(lot) {
+    if (!this.objects) return null
+    const entries = [...this.objects.objects.values()].filter(({row}) => row.kind === 'object' &&
+      row.layer === 'private' && this.objects.isMine(row) &&
+      Math.hypot(row.pos_x - lot.x, row.pos_z - lot.z) <= lot.radius)
+    return entries.length ? {entries} : null
+  },
+
+  // ---------- plans in the open lots ----------
+
+  // What an open lot can show, in swipe order: the AI recommended plan, every plan best first,
+  // and your draft if you have one. Each is {key, plan, title}.
+  choicesFor(place) {
+    const choices = place.synth.mode === 'none' ? [] : [{key: 'ai', title: `AI recommended: ${place.synth.title}`}]
+    for (const plan of place.synth.ranked) choices.push({key: plan.id, plan, title: plan.label})
+    if (place.draft) choices.push({key: 'draft', title: 'Your draft plan'})
+    return choices
+  },
+
+  focusOf(placeId) {
+    const place = this.place(placeId)
+    const key = this.focus.get(placeId) || 'ai'
+    if (!place) return key
+    // A plan that went away (unpublished, simulated voices off) falls back to the first choice
+    const choices = this.choicesFor(place)
+    if (choices.some(choice => choice.key === key)) return key
+    return choices.length ? choices[0].key : 'ai'
+  },
+
+  // Shows one plan in an open lot: 'ai', a plan id, or 'draft'
+  setFocus(placeId, key) {
+    this.focus.set(placeId, key)
+    this.applyFocus()
+    this.el.emit('synthesis-updated')
+  },
+
+  // The plans an open lot shows now
+  shownPlans(place) {
+    const key = this.focusOf(place.id)
+    if (key === 'ai') return place.recommended
+    if (key === 'draft') return []
+    return place.synth.ranked.filter(plan => plan.id === key)
+  },
+
+  // Hides every element in each open lot but those of the plans it shows (simulated outlines
+  // here, real objects through shared-objects), then redraws the tags
+  applyFocus() {
+    for (const place of this.places.filter(p => p.lot)) {
+      const shown = this.shownPlans(place)
+      const shownIds = new Set(shown.map(plan => plan.id))
+      for (const [id, group] of this.ghostOf || []) {
+        if (group.userData.lot === place.id) group.visible = shownIds.has(id)
+      }
+      if (this.objects) {
+        this.objects.setLotFilter(place.id, {x: place.x, z: place.z, radius: place.radius,
+          ids: new Set(shown.filter(plan => !plan.simulated).flatMap(plan => plan.elements.map(e => e.id))),
+          draft: this.focusOf(place.id) === 'draft'})
+      }
+    }
+    this.buildTags()
+  },
+
+  // Votes 👍 or 👎 on a whole plan; voting the same again takes the vote back. A real plan's vote
+  // is saved on its anchor (its first element); a simulated plan's stays on this phone.
+  async vote(plan, kind) {
+    const next = plan.myVote === kind ? null : kind
+    // Show it right away
+    if (plan.myVote === 'like') plan.likes--
+    if (plan.myVote === 'dislike') plan.dislikes--
+    if (next === 'like') plan.likes++
+    if (next === 'dislike') plan.dislikes++
+    plan.myVote = next
+    this.el.emit('synthesis-updated')
+    if (!this.sheet.hidden) this.render()
+    if (plan.simulated) {
+      if (next) this.simVotes.set(plan.id, next)
+      else this.simVotes.delete(plan.id)
+    } else {
+      const {db, userId} = account
+      const {error} = next
+        ? await db.from('reactions').upsert({object_id: plan.anchorId, user_id: userId, kind: next})
+        : await db.from('reactions').delete().eq('object_id', plan.anchorId).eq('user_id', userId)
+      if (error) toast(`Could not vote: ${error.message}`)
+    }
+    this.refresh()
   },
 
   // ---------- the shared layer in the city ----------
@@ -255,15 +398,22 @@ export const aiSynthesisComponent = {
     this.group.add(this.outlines)
   },
 
-  // Simulated ideas stand on their lot as neon outlines
-  buildGhosts(ideas) {
+  // Each simulated plan stands on its lot as a group of neon outlines, one per element
+  buildGhosts() {
     this.ghosts.clear()
     this.ghostOf = new Map()
-    for (const idea of ideas) {
-      const box = neonBox(idea.shape, THEMES[idea.theme].color)
-      box.position.set(idea.x, this.city.groundY(idea.x, idea.z), idea.z)
-      this.ghosts.add(box)
-      this.ghostOf.set(idea.id, box)
+    for (const place of this.places.filter(p => p.lot)) {
+      for (const plan of place.ideas.filter(idea => idea.simulated)) {
+        const group = new THREE.Group()
+        group.userData.lot = place.id
+        for (const element of plan.elements) {
+          const box = neonBox(element.shape, THEMES[element.theme].color)
+          box.position.set(element.x, this.city.groundY(element.x, element.z), element.z)
+          group.add(box)
+        }
+        this.ghosts.add(group)
+        this.ghostOf.set(plan.id, group)
+      }
     }
   },
 
@@ -274,22 +424,28 @@ export const aiSynthesisComponent = {
     for (const place of this.places) {
       const {synth} = place
       if (synth.mode === 'none') continue
+      const count = place.ideas.length
+      const noun = place.lot ? 'plan' : 'idea'
       const el = h('button', {type: 'button', class: 'ai-tag place'}, [
         h('b', {text: `AI · ${synth.title}`}),
-        h('span', {text: `${synth.support}% support · ${place.ideas.length} idea${place.ideas.length === 1 ? '' : 's'}`}),
+        h('span', {text: `${synth.support}% support · ${count} ${noun}${count === 1 ? '' : 's'}`}),
       ])
       el.addEventListener('click', () => this.open(place.id))
       const y = this.city.groundY(place.x, place.z) + PLACE_TAG_HEIGHT_M
       this.addTag(el, new THREE.Vector3(place.x, y, place.z))
-      for (const idea of place.ideas.filter(i => i.simulated)) {
-        const tag = h('button', {type: 'button', class: 'ai-tag idea'}, [
-          h('i', {style: `--c: ${THEMES[idea.theme].color}`}),
-          h('b', {text: idea.label}),
-          h('span', {text: `👍 ${idea.likes} · ${idea.author} · simulated`}),
-        ])
-        tag.addEventListener('click', () => this.open(place.id, idea.theme))
-        const top = this.city.groundY(idea.x, idea.z) + idea.shape.h + 1.2
-        this.addTag(tag, new THREE.Vector3(idea.x, top, idea.z))
+      if (!place.lot) continue
+      // The elements of the simulated plan the lot shows, each labelled
+      for (const plan of this.shownPlans(place).filter(p => p.simulated)) {
+        for (const element of plan.elements) {
+          const tag = h('button', {type: 'button', class: 'ai-tag idea'}, [
+            h('i', {style: `--c: ${THEMES[element.theme].color}`}),
+            h('b', {text: element.label}),
+            h('span', {text: `${plan.author}'s plan · simulated`}),
+          ])
+          tag.addEventListener('click', () => this.open(place.id, plan.theme))
+          const top = this.city.groundY(element.x, element.z) + element.shape.h + 1.2
+          this.addTag(tag, new THREE.Vector3(element.x, top, element.z))
+        }
       }
     }
     this.updateVisibility()
@@ -377,24 +533,30 @@ export const aiSynthesisComponent = {
     ])
     if (synth.mode !== 'none') {
       rec.append(h('p', {class: 'stats',
-        text: `${synth.support}% support · ${synth.people} people · ${place.ideas.length} ideas · ${MODE_TEXT[synth.mode]}`}))
+        text: `${synth.support}% support · ${synth.people} people · ${place.ideas.length} ${place.lot ? 'plans' : 'ideas'} · ${MODE_TEXT[synth.mode]}`}))
     }
     if (synth.objection) {
       rec.append(h('p', {class: 'warn',
         text: `Has to answer ${synth.objection.who}: “${synth.objection.text}”`}))
     }
     const go = h('button', {type: 'button', text: 'Show me'})
-    go.addEventListener('click', () => this.flyToPlace(place))
+    go.addEventListener('click', () => {
+      if (place.lot) this.setFocus(place.id, 'ai')
+      this.flyToPlace(place)
+    })
     rec.append(h('nav', {}, [go]))
+    if (place.lot && place.recommended.length) {
+      rec.append(h('p', {class: 'stats', text: `Builds on ${place.recommended.map(plan => `${plan.author}'s plan`).join(' and ')}`}))
+    }
     parts.push(rec)
 
     if (synth.themes.length) {
-      parts.push(h('h4', {text: 'Inputs gathered · tap to read each idea'}))
+      parts.push(h('h4', {text: place.lot ? 'Inputs gathered · tap to read each plan' : 'Inputs gathered · tap to read each idea'}))
       parts.push(h('ul', {class: 'ai-themes'}, synth.themes.map((theme) => {
         const row = h('li', {tabindex: '0', role: 'button'}, [
           h('i', {style: `--c: ${theme.color}`}),
           h('b', {text: theme.name}),
-          h('span', {text: `${Math.round(100 * theme.share)}% · ${theme.ideas.length} idea${theme.ideas.length === 1 ? '' : 's'} · ${theme.people} ${theme.people === 1 ? 'person' : 'people'}`}),
+          h('span', {text: `${Math.round(100 * theme.share)}% · ${theme.ideas.length} ${place.lot ? 'plan' : 'idea'}${theme.ideas.length === 1 ? '' : 's'} · ${theme.people} ${theme.people === 1 ? 'person' : 'people'}`}),
           h('em', {text: theme.included ? 'in the plan' : 'considered'}),
         ])
         const dive = () => {
@@ -407,12 +569,13 @@ export const aiSynthesisComponent = {
       })))
 
       parts.push(h('h4', {text: 'AI ranking'}))
-      parts.push(h('ol', {class: 'ai-ranked'}, synth.ranked.slice(0, 5).map((idea) => {
+      parts.push(h('ol', {class: 'ai-ranked'}, synth.ranked.slice(0, place.lot ? 10 : 5).map((idea) => {
         const score = synth.scores.get(idea.id)
         const row = h('li', {tabindex: '0', role: 'button'}, [
           h('b', {text: idea.label}),
-          h('span', {text: `AI ${score.score} · ${FACTOR_TEXT[score.top]} · by ${idea.author}${idea.simulated ? ' (simulated)' : ''}`}),
+          h('span', {text: `AI ${score.score} · ${FACTOR_TEXT[score.top]} · 👍 ${idea.likes} 👎 ${idea.dislikes} · by ${idea.author}${idea.simulated ? ' (simulated)' : ''}`}),
         ])
+        if (idea.plan) row.append(h('small', {text: elementSummary(idea)}))
         const dive = () => {
           this.dive = idea.theme
           this.render()
@@ -445,6 +608,7 @@ export const aiSynthesisComponent = {
         h('small', {text: `by ${idea.author}${idea.simulated ? ' · simulated' : ''} · AI ${score.score}, ${FACTOR_TEXT[score.top]}`}),
         h('span', {class: 'votes', text: this.voteText(idea)}),
       ])
+      if (idea.plan) card.append(h('p', {class: 'elements', text: `${idea.elements.length} elements: ${elementSummary(idea)}`}))
       if (idea.reason) card.append(h('blockquote', {text: idea.reason}))
       if (idea.comments.length) {
         card.append(h('ul', {class: 'comments'}, idea.comments.slice(0, 4).map(comment => h('li', {}, [
@@ -452,9 +616,26 @@ export const aiSynthesisComponent = {
           document.createTextNode(comment.text),
         ]))))
       }
-      const show = h('button', {type: 'button', text: idea.simulated ? 'Show me' : 'Show me and comment'})
-      show.addEventListener('click', () => this.flyToIdea(idea))
-      card.append(h('nav', {}, [show]))
+      const nav = h('nav')
+      if (idea.plan) {
+        for (const [kind, emoji] of [['like', '👍'], ['dislike', '👎']]) {
+          const vote = h('button', {type: 'button', class: 'vote', text: emoji,
+            'aria-pressed': String(idea.myVote === kind), 'aria-label': kind === 'like' ? 'Like this plan' : 'Dislike this plan'})
+          vote.addEventListener('click', () => this.vote(idea, kind))
+          nav.append(vote)
+        }
+        const show = h('button', {type: 'button', text: 'Show this plan'})
+        show.addEventListener('click', () => {
+          this.setFocus(place.id, idea.id)
+          this.flyToPlace(place)
+        })
+        nav.append(show)
+      } else {
+        const show = h('button', {type: 'button', text: idea.simulated ? 'Show me' : 'Show me and comment'})
+        show.addEventListener('click', () => this.flyToIdea(idea))
+        nav.append(show)
+      }
+      card.append(nav)
       parts.push(card)
     }
     return parts
@@ -466,16 +647,10 @@ export const aiSynthesisComponent = {
   },
 
   flyToIdea(idea) {
+    if (!idea.entry) return
     this.close()
-    if (idea.entry) {
-      this.nav.flyTo(idea.entry)
-      this.el.components['object-menu'].open(idea.entry)
-      return
-    }
-    const box = this.ghostOf && this.ghostOf.get(idea.id)
-    if (!box) return
-    this.nav.flyTo({row: {kind: 'object', pos_x: idea.x, pos_z: idea.z, height_m: idea.shape.h}, el: {object3D: box}})
-    toast(`${idea.label}: a simulated idea by ${idea.author}`)
+    this.nav.flyTo(idea.entry)
+    this.el.components['object-menu'].open(idea.entry)
   },
 
   flyToPlace(place) {

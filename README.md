@@ -235,6 +235,19 @@ outlined in cyan on the ground: "What should this open space become?". Each is g
 and latitude, so a real vacant lot can be copied from any map. The first one is on the station
 plaza where everyone starts.
 
+**Plans for an open lot.** In an open lot a proposal is a **plan**: one person's whole build of
+the lot, many objects placed together, not one object at a time. Place as many objects as you
+like inside the lot; they are your **draft plan** (only you see them), and **Publish my plan** in
+the lot bar publishes them all at once under one name and reason. Everything one person publishes
+in a lot counts as their plan; its first object anchors it (its label names the plan, and votes on
+the plan are saved on it as reactions, one per person).
+
+The lot shows **one plan at a time**, so each step swaps the whole build. Standing in or near a
+lot, the **lot bar** (bottom centre) shows the plan on view, its rank and AI score, and 👍 / 👎 to
+vote on it; **‹ ›** or a **sideways swipe** steps through the AI recommended plan, every plan best
+first, and your draft. **Ranking and comments** opens the panel (simulated or AI plans) or the
+plan's info panel (real plans, to comment). Away from lots, the swipe changes layer as before.
+
 **AI synthesis** (the dark button above Proposals) gathers the proposals for each place, an open
 lot or any group of proposals within ~35 m of each other, and merges them into one
 **recommended plan** on the shared layer: it picks the strongest idea, combines two that fit side
@@ -246,14 +259,15 @@ getting around, building changes) with their share of the support and who propos
 to **dive deeper** into each person's idea, reason, likes and comments, and **Show me** to fly
 there (a real proposal also opens its info panel, to react or comment).
 
-The **AI ranking** scores every proposal 0–100 from its support (likes and loves, minus half its
+The **AI ranking** scores every proposal (in a lot, every plan) 0–100 from its support (likes and loves, minus half its
 dislikes, 40%), momentum (reactions and comments per day, 25%), freshness (10%) and how well it is
 argued (a reason and comments, 25%). The Proposals list sorts by it with **AI pick**. For now the
 ranking and the merge are rules (`src/ai-ranking.js`), standing in for a model; `synthesize()`
 could call Claude through the backend later and return the same shape.
 
 **Simulated voices** (`src/simulated-voices.js`) fill the demo before many people have used it:
-made-up neighbours propose six ideas for each open lot, drawn as dashed neon outlines with tags,
+made-up neighbours propose five whole plans for each open lot (four or five elements each, drawn
+as neon outlines with tags; your votes on them last until the page reloads),
 and add a few likes and comments to each real proposal. They are built the same on every phone
 from fixed seeds, never saved to Supabase, always marked "simulated", and switched off with
 **Simulated voices** in the panel (remembered on that device). **Show in the city** hides the

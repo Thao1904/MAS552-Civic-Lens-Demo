@@ -53,6 +53,10 @@ export const sharedObjectsComponent = {
     this.view = 'both'
     this.hiddenIds = new Set()  // proposals this user hid
     this.only = null            // ids shown while soloing or comparing, else null
+    // Open lots that show one plan at a time (ai-synthesis.js): lot id → {x, z, radius, ids,
+    // draft}. Inside such a lot only the objects in ids show, and your unpublished ones when
+    // draft is set. The Mine view ignores it.
+    this.lotFilters = new Map()
     this.chosen = new Map()     // building or item → the proposal id picked to show there
     this.lastSave = 0
     this.saves = Promise.resolve()  // updates run one at a time, so the last position wins
@@ -76,6 +80,9 @@ export const sharedObjectsComponent = {
   // says which layer is showing now
   stepView(dir) {
     if (this.viewToggle.hidden) return
+    // Standing at an open lot, a swipe steps through its plans instead (lot-bar.js)
+    const lotBar = this.el.components['lot-bar']
+    if (lotBar && lotBar.handleSwipe(dir)) return
     if (this.only) {
       toast('Tap Show all to swipe between layers again')
       return
@@ -276,6 +283,23 @@ export const sharedObjectsComponent = {
       this.showAll()
       this.status.textContent = `Could not ${hide ? 'hide' : 'show'} it: ${error.message}`
     }
+  },
+
+  // Sets which objects an open lot shows (see lotFilters)
+  setLotFilter(lotId, filter) {
+    this.lotFilters.set(lotId, filter)
+    this.showAll()
+  },
+
+  // Whether an open lot's plan hides this object
+  hiddenByLot(row) {
+    if (this.view === 'mine' || row.kind !== 'object') return false
+    for (const lot of this.lotFilters.values()) {
+      if (Math.hypot(row.pos_x - lot.x, row.pos_z - lot.z) > lot.radius) continue
+      if (lot.ids.has(row.id)) return false
+      return !(lot.draft && row.layer === 'private' && this.isMine(row))
+    }
+    return false
   },
 
   // Shows only these object ids (solo or compare), or everything again when passed null
@@ -514,7 +538,7 @@ export const sharedObjectsComponent = {
     if (!loaded) return
     const visible = this.only
       ? this.only.has(row.id)
-      : VIEWS[this.view](row, this.isMine(row)) && !this.hiddenIds.has(row.id)
+      : VIEWS[this.view](row, this.isMine(row)) && !this.hiddenIds.has(row.id) && !this.hiddenByLot(row)
     entry.shown = visible
     el.object3D.visible = visible
     if (row.kind === 'edit') {

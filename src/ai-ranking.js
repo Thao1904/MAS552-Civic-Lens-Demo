@@ -7,7 +7,9 @@
 // Claude through the backend) could replace synthesize() later and keep the same output shape.
 //
 // A proposal here is an "idea": {id, label, reason, author, simulated, theme, likes, dislikes,
-// comments: [{who, text}], commentCount, publishedAt (ms), x, z, entry (real ones only)}.
+// comments: [{who, text}], commentCount, publishedAt (ms), x, z, entry (real ones only)}. In an
+// open lot the ideas are plans instead: one person's whole build of the lot, with the same fields
+// plus elements: [{id, label, theme, x, z, shape (simulated) or entry (real)}].
 
 const DAY_MS = 864e5
 
@@ -155,6 +157,61 @@ export const synthesize = (ideas, now = Date.now()) => {
 
   return {mode, title, why, support, people, themes, objection, scores,
     included: includedIdeas.map(idea => idea.id), ranked}
+}
+
+// The theme most of a plan's elements share (ties go to the first element's)
+export const dominantTheme = (elements) => {
+  const counts = new Map()
+  for (const element of elements) counts.set(element.theme, (counts.get(element.theme) || 0) + 1)
+  let best = elements[0] ? elements[0].theme : 'other'
+  for (const [theme, count] of counts) if (count > counts.get(best)) best = theme
+  return best
+}
+
+// Gathers the real proposals each person published in an open lot into that person's plan for
+// it: one whole build of the lot, voted on and ranked as one. The earliest published element is
+// the plan's anchor: its label and reason name the plan, and votes on the plan are saved on it.
+// Ideas here also carry ownerId and voters (a Map user id → reaction kind); me is the user's id.
+export const plansFromIdeas = (lot, ideas, me) => {
+  const byOwner = new Map()
+  for (const idea of ideas) {
+    if (!byOwner.has(idea.ownerId)) byOwner.set(idea.ownerId, [])
+    byOwner.get(idea.ownerId).push(idea)
+  }
+  return [...byOwner.values()].map((list) => {
+    list.sort((a, b) => a.publishedAt - b.publishedAt)
+    const [anchor] = list
+    // Each person counts once on a plan: their vote on the anchor, else on any other element
+    const votes = new Map()
+    for (const idea of list) {
+      for (const [user, kind] of idea.voters || []) if (!votes.has(user)) votes.set(user, kind)
+    }
+    const kinds = [...votes.values()]
+    const likes = kinds.filter(kind => kind === 'like' || kind === 'love').length
+    const elements = list.map(idea => ({id: idea.id, label: idea.label, theme: idea.theme,
+      x: idea.x, z: idea.z, entry: idea.entry}))
+    return {
+      id: `plan-${lot.id}-${anchor.ownerId}`,
+      plan: true,
+      label: anchor.label,
+      reason: anchor.reason || (list.find(idea => idea.reason) || {}).reason || '',
+      author: anchor.author,
+      ownerId: anchor.ownerId,
+      simulated: false,
+      theme: dominantTheme(elements),
+      likes,
+      dislikes: kinds.filter(kind => kind === 'dislike').length,
+      realLikes: likes,
+      comments: list.flatMap(idea => idea.comments),
+      publishedAt: Math.max(...list.map(idea => idea.publishedAt)),
+      x: lot.x,
+      z: lot.z,
+      anchorId: anchor.id,
+      anchor: anchor.entry,
+      myVote: (anchor.voters && anchor.voters.get(me)) || null,
+      elements,
+    }
+  })
 }
 
 // Groups ideas into places: first the open lots (ideas within a lot's radius), then the rest in

@@ -1785,3 +1785,110 @@
     max-height: 46vh;
   }
 }
+
+/* ---------- Lot bar (lot-bar.js): the plan an open lot shows, with its votes ---------- */
+
+#lotBar {
+  border: 1.5px solid #5ef2ff;
+  border-radius: 20px;
+  background: rgba(14, 24, 44, 0.78);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  backdrop-filter: blur(16px) saturate(1.3);
+  box-shadow: 0 0 14px rgba(94, 242, 255, 0.35), var(--shadow);
+  color: #e9fbff;
+  font-family: var(--font);
+}
+
+#lotBar:not([hidden]) {
+  pointer-events: auto;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(6vh + 180px + env(safe-area-inset-bottom));
+  width: min(380px, 92vw);
+  box-sizing: border-box;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#lotBar small {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #5ef2ff;
+}
+
+#lotBar b {
+  font-size: calc(16px * var(--fs));
+  line-height: 1.25;
+}
+
+#lotBar span {
+  font-size: 12px;
+  line-height: 1.35;
+  color: rgba(233, 251, 255, 0.75);
+}
+
+#lotBar .row {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+#lotBar button {
+  flex: 1;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid rgba(120, 235, 255, 0.35);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e9fbff;
+  font-family: var(--font);
+  font-size: 15px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+#lotBar button[hidden] {
+  display: none;
+}
+
+#lotBar #lotPrev,
+#lotBar #lotNext {
+  flex: 0 0 44px;
+  font-size: 20px;
+}
+
+#lotBar .vote[aria-pressed='true'] {
+  background: #5ef2ff;
+  border-color: #5ef2ff;
+  color: #06101c;
+  box-shadow: 0 0 12px rgba(94, 242, 255, 0.5);
+}
+
+#lotBar #lotPublish {
+  background: #5ef2ff;
+  color: #06101c;
+  font-weight: 600;
+}
+
+/* Plan cards in the AI synthesis panel: the elements, and the vote buttons */
+#synthSheet .ai-card .elements,
+#synthSheet .ai-ranked small {
+  display: block;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+#synthSheet .ai-card .vote[aria-pressed='true'] {
+  background: #5ef2ff;
+  color: #06101c;
+}
+
+@media (max-width: 600px) {
+  #lotBar:not([hidden]) {
+    bottom: calc(6vh + 162px + env(safe-area-inset-bottom));
+  }
+}

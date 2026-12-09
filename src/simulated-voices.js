@@ -1,5 +1,6 @@
-// Simulated voices: made-up neighbours who propose, like and comment, so the AI ranking and
-// synthesis have something to work with before many real people have used the demo.
+// Simulated voices: made-up neighbours who propose whole plans for the open lots, like and
+// comment, so the AI ranking and synthesis have something to work with before many real people
+// have used the demo.
 //
 // Nothing here is saved to Supabase: each phone builds the same simulated answers from the same
 // seeds (an open lot's id, a proposal's id), and they are always marked "simulated". Turning
@@ -43,62 +44,98 @@ const seeded = (seed) => {
 
 const PEOPLE = ['maya', 'sam', 'priya', 'jonas', 'li', 'ana', 'omar', 'kenji', 'rosa', 'dev', 'noor', 'tomás']
 
-// The ideas simulated neighbours propose for an open lot. Positions are offsets from the lot's
-// centre, as fractions of its radius; theme matches ai-ranking.js; shape draws its outline.
-const LOT_IDEAS = [
-  {author: 'priya', label: 'Playground park', theme: 'green', likes: 14, dislikes: 1, hours: 30,
+// The plans simulated neighbours propose for an open lot. Each plan is one whole build of the
+// lot: several elements placed together. Positions are offsets from the lot's centre, as
+// fractions of its radius; themes match ai-ranking.js; shape is the element's outline (meters).
+const box = (label, theme, w, h, d, at) => ({label, theme, shape: {w, h, d}, at})
+const LOT_PLANS = [
+  {author: 'priya', title: 'Family park with a café', theme: 'green', likes: 14, dislikes: 1, hours: 30,
     reason: 'Kids here have nowhere to play within walking distance.',
-    shape: {w: 12, h: 0.4, d: 10}, at: [-0.35, -0.2],
     comments: [
       {who: 'li', text: 'Yes, and keep the big trees for shade.'},
       {who: 'omar', text: 'Lunch breaks would be so much better with this.'},
+    ],
+    elements: [
+      box('Playground', 'green', 10, 0.6, 8, [-0.3, -0.15]),
+      box('Shade tree', 'green', 5, 7, 5, [0.25, -0.5]),
+      box('Shade tree', 'green', 5, 7, 5, [-0.55, 0.4]),
+      box('Benches', 'gather', 6, 0.9, 1.6, [0.15, 0.12]),
+      box('Café kiosk', 'gather', 4, 3, 4, [0.5, 0.35]),
     ]},
-  {author: 'jonas', label: 'Shade trees and benches', theme: 'green', likes: 8, dislikes: 0, hours: 6,
-    reason: 'The plaza bakes in summer.',
-    shape: {w: 8, h: 6, d: 8}, at: [0.1, -0.45],
-    comments: [{who: 'ana', text: 'Benches facing the sun for winter too.'}]},
-  {author: 'sam', label: 'Weekend market', theme: 'gather', likes: 9, dislikes: 2, hours: 50,
+  {author: 'sam', title: 'Weekend market square', theme: 'gather', likes: 9, dislikes: 2, hours: 50,
     reason: 'Local makers and food trucks would bring people on weekends.',
-    shape: {w: 10, h: 3, d: 6}, at: [0.4, 0.15],
     comments: [
       {who: 'rosa', text: 'Only if it is cleaned up after, not every weekend.'},
       {who: 'kenji', text: 'Would go every Saturday.'},
+    ],
+    elements: [
+      box('Market stall', 'gather', 4, 3, 3, [-0.45, -0.3]),
+      box('Market stall', 'gather', 4, 3, 3, [-0.1, -0.3]),
+      box('Market stall', 'gather', 4, 3, 3, [0.25, -0.3]),
+      box('Food truck bay', 'gather', 8, 3.2, 3, [0.35, 0.3]),
+      box('Picnic tables', 'gather', 6, 0.8, 4, [-0.3, 0.3]),
     ]},
-  {author: 'maya', label: '4-storey homes', theme: 'homes', likes: 6, dislikes: 5, hours: 72,
+  {author: 'maya', title: 'Homes over shops', theme: 'homes', likes: 6, dislikes: 5, hours: 72,
     reason: 'We need housing near the station more than anything.',
-    shape: {w: 10, h: 14, d: 8}, at: [-0.4, 0.4],
     comments: [
       {who: 'dev', text: 'Too tall, it would block the afternoon sun on the plaza.'},
       {who: 'noor', text: 'Affordable units, please.'},
+    ],
+    elements: [
+      box('4-storey homes', 'homes', 16, 14, 10, [-0.3, 0.3]),
+      box('Corner shop', 'gather', 6, 4, 5, [0.35, 0.35]),
+      box('Courtyard trees', 'green', 6, 6, 6, [0.25, -0.35]),
+      box('Bike racks', 'mobility', 5, 1.2, 1.5, [-0.4, -0.4]),
     ]},
-  {author: 'kenji', label: 'Covered bike parking', theme: 'mobility', likes: 4, dislikes: 1, hours: 12,
+  {author: 'kenji', title: 'Station mobility hub', theme: 'mobility', likes: 4, dislikes: 1, hours: 12,
     reason: 'Bikes are chained to every railing around the station.',
-    shape: {w: 6, h: 2.6, d: 3}, at: [0.45, -0.4],
-    comments: [{who: 'tomás', text: 'Put it at the edge, not in the middle of the plaza.'}]},
-  {author: 'ana', label: 'Café kiosk', theme: 'gather', likes: 5, dislikes: 1, hours: 2,
-    reason: 'Somewhere to get a coffee and sit.',
-    shape: {w: 4, h: 3, d: 4}, at: [0.05, 0.35],
-    comments: []},
+    comments: [{who: 'tomás', text: 'Put it at the edge, not in the middle of the plaza.'}],
+    elements: [
+      box('Covered bike parking', 'mobility', 10, 2.8, 4, [-0.35, -0.35]),
+      box('Bus shelter', 'mobility', 6, 2.8, 2, [0.4, -0.2]),
+      box('Scooter bay', 'mobility', 5, 1, 2.5, [0.35, 0.3]),
+      box('Planters', 'green', 8, 1, 1.5, [-0.3, 0.35]),
+    ]},
+  {author: 'jonas', title: 'Shady green with a small stage', theme: 'green', likes: 8, dislikes: 0, hours: 6,
+    reason: 'The plaza bakes in summer, and there is nowhere for music.',
+    comments: [{who: 'ana', text: 'Benches facing the sun for winter too.'}],
+    elements: [
+      box('Lawn', 'green', 14, 0.3, 10, [0, 0.1]),
+      box('Shade tree', 'green', 5, 8, 5, [-0.5, -0.3]),
+      box('Shade tree', 'green', 5, 8, 5, [0.5, -0.3]),
+      box('Small stage', 'gather', 7, 1.2, 5, [0, -0.5]),
+    ]},
 ]
 
-// The simulated ideas for one open lot (with {x, z, radius} in the model's frame), as ideas for
-// ai-ranking.js
-export const simulatedLotIdeas = (lot, now = Date.now()) => LOT_IDEAS.map((idea, i) => ({
-  id: `sim-${lot.id}-${i}`,
-  label: idea.label,
-  reason: idea.reason,
-  author: idea.author,
-  simulated: true,
-  theme: idea.theme,
-  likes: idea.likes,
-  dislikes: idea.dislikes,
-  comments: idea.comments,
-  commentCount: idea.comments.length,
-  publishedAt: now - idea.hours * HOUR_MS,
-  x: lot.x + idea.at[0] * lot.radius,
-  z: lot.z + idea.at[1] * lot.radius,
-  shape: idea.shape,
-}))
+// The simulated plans for one open lot (with {id, x, z, radius} in the model's frame), as plans
+// for ai-ranking.js: each has its elements, placed in the lot
+export const simulatedLotPlans = (lot, now = Date.now()) => LOT_PLANS.map((plan, i) => {
+  const id = `sim-${lot.id}-${i}`
+  return {
+    id,
+    plan: true,
+    label: plan.title,
+    reason: plan.reason,
+    author: plan.author,
+    simulated: true,
+    theme: plan.theme,
+    likes: plan.likes,
+    dislikes: plan.dislikes,
+    comments: plan.comments,
+    commentCount: plan.comments.length,
+    publishedAt: now - plan.hours * HOUR_MS,
+    x: lot.x,
+    z: lot.z,
+    elements: plan.elements.map((element, j) => ({
+      id: `${id}-${j}`,
+      label: element.label,
+      theme: element.theme,
+      shape: element.shape,
+      x: lot.x + element.at[0] * lot.radius,
+      z: lot.z + element.at[1] * lot.radius,
+    })),
+  }
+})
 
 // What simulated neighbours say about a real proposal, by theme
 const SAY = {
