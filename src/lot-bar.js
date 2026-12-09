@@ -6,12 +6,24 @@
 // The steps: the AI recommended plan, then every plan best first, then your draft plan if you
 // have unpublished objects in the lot. Your draft has a Publish button that publishes all its
 // objects together as one plan (publish-sheet.js).
+//
+// ⌄ folds the bar to one slim line (the plan's name, ‹ ›), and tapping that line opens it
+// again. The choice is remembered on this device.
 
 import {elementSummary} from './ai-synthesis'
 import {toast} from './toast'
 
 const NEAR_M = 25          // the bar shows within this distance of a lot's edge
 const CHECK_MS = 400
+const FOLD_KEY = 'civicLens.lotBarFolded'
+
+const storedFolded = () => {
+  try {
+    return localStorage.getItem(FOLD_KEY) === 'yes'
+  } catch {
+    return false
+  }
+}
 
 export const lotBarComponent = {
   init() {
@@ -23,6 +35,8 @@ export const lotBarComponent = {
     this.down = document.getElementById('lotDown')
     this.details = document.getElementById('lotDetails')
     this.publish = document.getElementById('lotPublish')
+    this.fold = document.getElementById('lotFold')
+    this.folded = storedFolded()
     this.placeId = null
     this.view = 'both'
     this.lastCheck = 0
@@ -33,6 +47,10 @@ export const lotBarComponent = {
     this.down.addEventListener('click', () => this.vote('dislike'))
     this.details.addEventListener('click', () => this.openDetails())
     this.publish.addEventListener('click', () => this.publishDraft())
+    this.fold.addEventListener('click', () => this.setFolded(!this.folded))
+    this.title.addEventListener('click', () => {
+      if (this.folded) this.setFolded(false)
+    })
 
     this.el.addEventListener('city-ready', () => {
       this.synth = this.el.components['ai-synthesis']
@@ -88,6 +106,17 @@ export const lotBarComponent = {
     return true
   },
 
+  // Folds the bar to one line, or opens it again
+  setFolded(folded) {
+    this.folded = folded
+    try {
+      localStorage.setItem(FOLD_KEY, folded ? 'yes' : 'no')
+    } catch {
+      // remembered until the page reloads
+    }
+    this.render()
+  },
+
   handleSwipe(dir) {
     return this.step(dir)
   },
@@ -123,8 +152,12 @@ export const lotBarComponent = {
     const {place, choices, index, choice} = this.current()
     const {synth} = place
     this.bar.hidden = false
+    this.bar.classList.toggle('folded', this.folded)
+    this.fold.textContent = this.folded ? '⌃' : '⌄'
+    this.fold.setAttribute('aria-expanded', String(!this.folded))
+    this.fold.setAttribute('aria-label', this.folded ? 'Show the plan details' : 'Minimize')
     this.where.textContent = `✦ ${place.name} · ${index + 1} of ${choices.length}`
-    this.title.textContent = choice.title
+    this.title.textContent = this.folded ? `${index + 1}/${choices.length} · ${choice.title}` : choice.title
     this.publish.hidden = choice.key !== 'draft'
     this.details.hidden = choice.key === 'draft'
     const plan = choice.plan

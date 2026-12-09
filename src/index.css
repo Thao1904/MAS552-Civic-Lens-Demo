@@ -1868,6 +1868,65 @@
   box-shadow: 0 0 12px rgba(94, 242, 255, 0.5);
 }
 
+/* ⌄ in the top right corner folds the bar to one line: the plan's name, ‹ › and ⌃ */
+#lotBar #lotFold {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  flex: none;
+  width: 32px;
+  min-height: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 18px;
+  line-height: 1;
+}
+
+#lotBar.folded:not([hidden]) {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 6px 14px;
+  border-radius: 999px;
+}
+
+#lotBar.folded #lotWhere,
+#lotBar.folded #lotMeta,
+#lotBar.folded .vote,
+#lotBar.folded .row + .row {
+  display: none;
+}
+
+#lotBar.folded #lotTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+#lotBar.folded .row {
+  margin-top: 0;
+}
+
+#lotBar.folded #lotPrev,
+#lotBar.folded #lotNext {
+  flex: 0 0 36px;
+  min-height: 34px;
+}
+
+#lotBar.folded #lotFold {
+  position: static;
+}
+
+#lotBar:not(.folded) #lotWhere {
+  padding-right: 34px;
+}
+
 #lotBar #lotPublish {
   background: #5ef2ff;
   color: #06101c;
